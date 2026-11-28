@@ -1,12 +1,12 @@
 # Changelog
 
-Toutes les modifications notables de ce projet sont documentÃ©es ici.
+Toutes les modifications notables de ce projet sont documentées ici.
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
-et le projet respecte le [Versionnage sÃ©mantique](https://semver.org/lang/fr/) :
-`MAJEUR.MINEUR.CORRECTIF`, tags Git `vX.Y.Z` identiques Ã  la version de `Cargo.toml`.
+et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) :
+`MAJEUR.MINEUR.CORRECTIF`, tags Git `vX.Y.Z` identiques à la version de `Cargo.toml`.
 
-## [Non publiÃ©]
+## [Non publié]
 
 ## [0.1.0] - 2026-11-28
 
