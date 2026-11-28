@@ -1,0 +1,75 @@
+# Rusty PST - Deutsch (Deutschland)
+lang_name = "Deutsch (Deutschland)"
+
+[app]
+description = "Postfächer sauber exportieren, mit allen Unterordnern"
+
+[nav]
+accounts = "Konten"
+export = "Export"
+
+[accounts]
+intro = "Fügen Sie die zu sichernden E-Mail-Konten hinzu, geben Sie ihr Passwort ein und verbinden Sie sich, um ihre Ordner zu lesen."
+privacy = "Ihre Passwörter werden nie gespeichert"
+privacy_text = "Sie bleiben im Speicher, solange das Programm geöffnet ist, und werden nur verschlüsselt (TLS) an Ihren Mailserver gesendet. Der Export liest nur: Auf dem Server wird nichts geändert oder als gelesen markiert."
+remove = "Dieses Konto entfernen"
+password = "Passwort"
+password_hint = "Passwort oder App-Passwort"
+connect = "Verbinden und Ordner lesen"
+connecting = "Verbindung wird hergestellt..."
+folders_found = "{count} Ordner gefunden"
+add_title = "Konto hinzufügen"
+provider = "Anbieter"
+preset_other = "Anderer Anbieter"
+label = "Name des Kontos"
+label_hint = "Zum Beispiel: Privat, Büro"
+user = "Adresse oder Benutzername"
+user_hint = "name@beispiel.org"
+host = "IMAP-Server"
+port = "Port"
+tls_only = "Nur verschlüsselte Verbindung (TLS, meist Port 993): Das Passwort wird nie im Klartext übertragen."
+add = "Konto hinzufügen"
+
+[preset]
+gmail = "Mit der Bestätigung in zwei Schritten erstellen Sie in Ihrem Google-Konto ein App-Passwort und verwenden es hier."
+app_password = "Dieser Anbieter verlangt ein App-Passwort, das in den Sicherheitseinstellungen Ihres Kontos erstellt wird."
+generic = "Verwenden Sie das Passwort Ihres Postfachs."
+microsoft = "Microsoft akzeptiert bei den meisten Konten keine Passwörter mehr für IMAP (moderne Anmeldung erforderlich): Die Verbindung kann abgelehnt werden."
+other = "Geben Sie den IMAP-Server Ihres Anbieters ein."
+
+[export]
+intro = "Wählen Sie die zu sichernden Konten und Ordner, das Format und den Speicherort des Exports."
+connect_first = "Noch kein Konto verbunden"
+connect_first_text = "Geben Sie unter Konten das Passwort eines Kontos ein und verbinden Sie sich, um seine Ordner zu lesen."
+folders = "Konten und Ordner"
+included = "Einbezogen"
+excluded = "Nicht einbezogen"
+all = "Alle auswählen"
+none = "Keine auswählen"
+output = "Format und Ziel"
+format = "Format"
+destination = "Zielordner"
+destination_help = "Jedes Konto erhält einen eigenen Ordner mit seinem Namen; die Ordnerstruktur des Postfachs wird darin nachgebildet."
+start = "{count} Ordner exportieren"
+cancel = "Abbrechen"
+folder_progress = "{done} / {total} Nachrichten in diesem Ordner"
+folders_count = "Ordner: {done} / {total}"
+done = "Export abgeschlossen"
+done_with_errors = "Export mit Fehlern abgeschlossen"
+cancelled = "Export abgebrochen"
+summary = "{messages} Nachricht(en) gesichert, {errors} Fehler, in {path}"
+
+[format]
+eml = "EML (eine Datei pro Nachricht)"
+mbox = "MBOX (eine Datei pro Ordner)"
+maildir = "Maildir"
+eml_help = "Lässt sich in jedem E-Mail-Programm öffnen und wie normale Dateien durchsuchen."
+mbox_help = "Wird von Thunderbird, Apple Mail und den meisten E-Mail-Programmen importiert."
+maildir_help = "Für Mailserver (Dovecot, Courier) und Programme wie mutt."
+
+[error]
+connect = "Der Server ist nicht erreichbar"
+tls = "Die sichere Verbindung ist fehlgeschlagen (Zertifikat oder TLS)"
+login = "Anmeldung abgelehnt: Prüfen Sie Adresse und Passwort"
+protocol = "Der Server hat unerwartet geantwortet"
+write = "Der Export konnte nicht geschrieben werden"

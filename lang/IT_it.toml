@@ -1,0 +1,75 @@
+# Rusty PST - Italiano (Italia)
+lang_name = "Italiano (Italia)"
+
+[app]
+description = "Esportare correttamente le caselle di posta, sottocartelle comprese"
+
+[nav]
+accounts = "Account"
+export = "Esportazione"
+
+[accounts]
+intro = "Aggiungi gli account di posta da salvare, inserisci la loro password, poi connettiti per leggere le cartelle."
+privacy = "Le tue password non vengono mai salvate"
+privacy_text = "Restano in memoria finché il programma è aperto e viaggiano solo cifrate (TLS) verso il tuo server di posta. L'esportazione è in sola lettura: niente viene modificato o segnato come letto sul server."
+remove = "Rimuovi questo account"
+password = "Password"
+password_hint = "Password o password per app"
+connect = "Connettiti e leggi le cartelle"
+connecting = "Connessione..."
+folders_found = "{count} cartella/e trovata/e"
+add_title = "Aggiungi un account"
+provider = "Fornitore"
+preset_other = "Altro fornitore"
+label = "Nome dell'account"
+label_hint = "Ad esempio: Personale, Ufficio"
+user = "Indirizzo o nome utente"
+user_hint = "nome@esempio.org"
+host = "Server IMAP"
+port = "Porta"
+tls_only = "Solo connessione cifrata (TLS, di solito porta 993): la password non viaggia mai in chiaro."
+add = "Aggiungi l'account"
+
+[preset]
+gmail = "Con la verifica in due passaggi, crea una password per app nel tuo account Google e usala qui."
+app_password = "Questo fornitore richiede una password per app, creata nelle impostazioni di sicurezza del tuo account."
+generic = "Usa la password della tua casella di posta."
+microsoft = "Microsoft non accetta più le password per IMAP sulla maggior parte degli account (accesso moderno richiesto): la connessione può essere rifiutata."
+other = "Inserisci il server IMAP indicato dal tuo fornitore."
+
+[export]
+intro = "Scegli gli account e le cartelle da salvare, il formato e dove scrivere l'esportazione."
+connect_first = "Nessun account connesso"
+connect_first_text = "In Account, inserisci la password di un account e connettiti per leggere le sue cartelle."
+folders = "Account e cartelle"
+included = "Incluso"
+excluded = "Non incluso"
+all = "Seleziona tutto"
+none = "Deseleziona tutto"
+output = "Formato e destinazione"
+format = "Formato"
+destination = "Cartella di destinazione"
+destination_help = "Ogni account ha la propria cartella, con il nome dell'account; la struttura delle cartelle della casella vi viene riprodotta."
+start = "Esporta {count} cartella/e"
+cancel = "Annulla"
+folder_progress = "{done} / {total} messaggi in questa cartella"
+folders_count = "Cartelle: {done} / {total}"
+done = "Esportazione terminata"
+done_with_errors = "Esportazione terminata con errori"
+cancelled = "Esportazione annullata"
+summary = "{messages} messaggio/i salvato/i, {errors} errore/i, in {path}"
+
+[format]
+eml = "EML (un file per messaggio)"
+mbox = "MBOX (un file per cartella)"
+maildir = "Maildir"
+eml_help = "Si apre in qualsiasi programma di posta e si cerca come normali file."
+mbox_help = "Importato da Thunderbird, Apple Mail e dalla maggior parte dei programmi di posta."
+maildir_help = "Per i server di posta (Dovecot, Courier) e programmi come mutt."
+
+[error]
+connect = "Il server non è raggiungibile"
+tls = "La connessione sicura non è riuscita (certificato o TLS)"
+login = "Accesso rifiutato: controlla indirizzo e password"
+protocol = "Il server ha dato una risposta inattesa"
+write = "Impossibile scrivere l'esportazione"
