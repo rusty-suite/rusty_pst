@@ -1,0 +1,75 @@
+# Rusty PST - English (default language and fallback)
+lang_name = "English"
+
+[app]
+description = "Export mailboxes cleanly, every subfolder included"
+
+[nav]
+accounts = "Accounts"
+export = "Export"
+
+[accounts]
+intro = "Add the mail accounts to save, enter their password, then connect to read their folders."
+privacy = "Your passwords are never saved"
+privacy_text = "They stay in memory while the program is open and only travel encrypted (TLS) to your mail server. The export is read-only: nothing is changed or marked as read on the server."
+remove = "Remove this account"
+password = "Password"
+password_hint = "Password or app password"
+connect = "Connect and read the folders"
+connecting = "Connecting..."
+folders_found = "{count} folder(s) found"
+add_title = "Add an account"
+provider = "Provider"
+preset_other = "Other provider"
+label = "Name of the account"
+label_hint = "For example: Personal, Office"
+user = "Address or user name"
+user_hint = "name@example.org"
+host = "IMAP server"
+port = "Port"
+tls_only = "Encrypted connection (TLS, usually port 993) only: the password never travels in clear text."
+add = "Add the account"
+
+[preset]
+gmail = "With two-step verification, create an app password in your Google account and use it here."
+app_password = "This provider requires an app password, created in the security settings of your account."
+generic = "Use the password of your mailbox."
+microsoft = "Microsoft no longer accepts passwords for IMAP on most accounts (modern sign-in required): the connection may be refused."
+other = "Enter the IMAP server given by your provider."
+
+[export]
+intro = "Choose the accounts and folders to save, the format and where to write the export."
+connect_first = "No account connected yet"
+connect_first_text = "In Accounts, enter the password of an account and connect to read its folders."
+folders = "Accounts and folders"
+included = "Included"
+excluded = "Not included"
+all = "Select all"
+none = "Select none"
+output = "Format and destination"
+format = "Format"
+destination = "Destination folder"
+destination_help = "Each account gets its own folder, named after the account; the folder tree of the mailbox is reproduced inside it."
+start = "Export {count} folder(s)"
+cancel = "Cancel"
+folder_progress = "{done} / {total} messages in this folder"
+folders_count = "Folders: {done} / {total}"
+done = "Export finished"
+done_with_errors = "Export finished with errors"
+cancelled = "Export cancelled"
+summary = "{messages} message(s) saved, {errors} error(s), in {path}"
+
+[format]
+eml = "EML (one file per message)"
+mbox = "MBOX (one file per folder)"
+maildir = "Maildir"
+eml_help = "Opens in any mail client and can be searched like ordinary files."
+mbox_help = "Imported by Thunderbird, Apple Mail and most mail clients."
+maildir_help = "For mail servers (Dovecot, Courier) and clients such as mutt."
+
+[error]
+connect = "The server could not be reached"
+tls = "The secure connection failed (certificate or TLS)"
+login = "Sign-in refused: check the address and password"
+protocol = "The server gave an unexpected answer"
+write = "The export could not be written"
