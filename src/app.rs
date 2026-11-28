@@ -304,6 +304,8 @@ impl App {
                 }
                 Event::Finished { messages, errors, cancelled, dest } => {
                     self.export_rx = None;
+                    // Le dernier dossier commencé est terminé aussi.
+                    self.progress.folders_done += usize::from(!self.progress.folder.is_empty());
                     self.logo.finish(errors == 0 && !cancelled, now);
                     self.last_result = Some((messages, errors, cancelled, dest));
                 }
