@@ -1,0 +1,75 @@
+# Rusty PST - Français (France)
+lang_name = "Français (France)"
+
+[app]
+description = "Exporter proprement ses boîtes mail, sous-dossiers compris"
+
+[nav]
+accounts = "Comptes"
+export = "Export"
+
+[accounts]
+intro = "Ajoutez les comptes de messagerie à sauvegarder, saisissez leur mot de passe, puis connectez-vous pour lire leurs dossiers."
+privacy = "Vos mots de passe ne sont jamais enregistrés"
+privacy_text = "Ils restent en mémoire tant que le programme est ouvert et ne circulent que chiffrés (TLS) vers votre serveur de messagerie. L'export est en lecture seule : rien n'est modifié ni marqué comme lu sur le serveur."
+remove = "Retirer ce compte"
+password = "Mot de passe"
+password_hint = "Mot de passe ou mot de passe d'application"
+connect = "Se connecter et lire les dossiers"
+connecting = "Connexion..."
+folders_found = "{count} dossier(s) trouvé(s)"
+add_title = "Ajouter un compte"
+provider = "Fournisseur"
+preset_other = "Autre fournisseur"
+label = "Nom du compte"
+label_hint = "Par exemple : Personnel, Bureau"
+user = "Adresse ou nom d'utilisateur"
+user_hint = "nom@exemple.org"
+host = "Serveur IMAP"
+port = "Port"
+tls_only = "Connexion chiffrée (TLS, port 993 en général) uniquement : le mot de passe ne circule jamais en clair."
+add = "Ajouter le compte"
+
+[preset]
+gmail = "Avec la validation en deux étapes, créez un mot de passe d'application dans votre compte Google et utilisez-le ici."
+app_password = "Ce fournisseur exige un mot de passe d'application, créé dans les réglages de sécurité de votre compte."
+generic = "Utilisez le mot de passe de votre boîte mail."
+microsoft = "Microsoft n'accepte plus les mots de passe en IMAP sur la plupart des comptes (connexion moderne exigée) : la connexion peut être refusée."
+other = "Saisissez le serveur IMAP indiqué par votre fournisseur."
+
+[export]
+intro = "Choisissez les comptes et les dossiers à sauvegarder, le format et l'endroit où écrire l'export."
+connect_first = "Aucun compte connecté"
+connect_first_text = "Dans Comptes, saisissez le mot de passe d'un compte et connectez-vous pour lire ses dossiers."
+folders = "Comptes et dossiers"
+included = "Inclus"
+excluded = "Non inclus"
+all = "Tout cocher"
+none = "Tout décocher"
+output = "Format et destination"
+format = "Format"
+destination = "Dossier de destination"
+destination_help = "Chaque compte a son propre dossier, au nom du compte ; l'arborescence de la boîte y est reproduite."
+start = "Exporter {count} dossier(s)"
+cancel = "Annuler"
+folder_progress = "{done} / {total} messages dans ce dossier"
+folders_count = "Dossiers : {done} / {total}"
+done = "Export terminé"
+done_with_errors = "Export terminé avec des erreurs"
+cancelled = "Export annulé"
+summary = "{messages} message(s) sauvegardé(s), {errors} erreur(s), dans {path}"
+
+[format]
+eml = "EML (un fichier par message)"
+mbox = "MBOX (un fichier par dossier)"
+maildir = "Maildir"
+eml_help = "S'ouvre dans tout client de messagerie et se cherche comme des fichiers ordinaires."
+mbox_help = "Importé par Thunderbird, Apple Mail et la plupart des clients de messagerie."
+maildir_help = "Pour les serveurs de messagerie (Dovecot, Courier) et les clients comme mutt."
+
+[error]
+connect = "Le serveur est injoignable"
+tls = "La connexion sécurisée a échoué (certificat ou TLS)"
+login = "Connexion refusée : vérifiez l'adresse et le mot de passe"
+protocol = "Le serveur a donné une réponse inattendue"
+write = "L'export n'a pas pu être écrit"
