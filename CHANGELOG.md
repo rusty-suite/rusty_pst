@@ -12,6 +12,11 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 - Détection d'Outlook classique sur Windows (lecture seule) : fichiers OST/PST de `%LOCALAPPDATA%\Microsoft\Outlook` et `Documents\Outlook Files`, avec adresse, taille et date, et adresses des profils Outlook (registre). Bouton « Ajouter comme compte IMAP » (fournisseur deviné d'après le domaine).
 - Le contenu des OST/PST n'est pas lu : la sauvegarde complète passe par IMAP (le nouvel Outlook, sans OST, aussi).
 
+### Modifié
+- L'onglet Export devient un assistant en étapes : rappel de synchronisation d'Outlook (si des données locales sont détectées) avec confirmation « C'est fait », liste de contrôle des boîtes, dossiers, puis format, destination et nom de chaque boîte.
+- Le mot de passe IMAP n'est demandé que pour les boîtes cochées (plus dans Comptes), n'est jamais enregistré et est effacé de la mémoire (zeroize) dès que l'export démarre ou que le fil d'export se termine.
+- Chaque boîte est écrite dans son propre dossier, nommé par défaut `adresse_AAAA-MM-JJ` (caractères interdits remplacés, noms rendus uniques) ; une sauvegarde existante du même nom n'est jamais écrasée.
+
 ## [0.2.0] - 2026-11-29
 
 ### Ajouté
