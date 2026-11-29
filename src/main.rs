@@ -13,6 +13,7 @@ mod export;
 mod imap;
 mod job;
 mod lang;
+mod sources;
 mod ui;
 
 use rusty_core::{instance, journal, settings, update};
