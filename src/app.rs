@@ -2,7 +2,8 @@
 
 use crate::export::Format;
 use crate::imap::{Folder, Server};
-use crate::job::{self, Event, Job, JobAccount};
+use crate::job::{self, Event, Job, JobAccount, Source};
+use crate::local::{self, access::TempCopy, LocalError};
 use crate::lang::{self, Lang};
 use crate::naming;
 use crate::sources::{self, Detection};
@@ -69,6 +70,21 @@ pub const SECTIONS: [(Section, &str, &str); 2] = [
     (Section::Export, "nav.export", ui_kit::icons::DOWNLOAD),
 ];
 
+/// Fichier Outlook local (PST/OST) utilisé comme source à la place d'IMAP. Propre à la
+/// session : jamais enregistré dans les réglages.
+pub struct LocalFile {
+    pub path: PathBuf,
+    /// Lire une copie temporaire plutôt que l'original (par défaut oui : Outlook réécrit
+    /// son fichier en continu et le verrouille).
+    pub use_copy: bool,
+    /// Copie déjà faite pendant la lecture des dossiers, réutilisée par l'export.
+    pub copy: Option<Arc<TempCopy>>,
+    /// Annule la copie ou la lecture des dossiers en cours.
+    pub cancel: Arc<AtomicBool>,
+    /// Dossiers du fichier qui n'ont pas pu être ouverts.
+    pub unreadable: usize,
+}
+
 /// État d'un compte pendant la session.
 pub struct Account {
     pub saved: SavedAccount,
@@ -82,6 +98,9 @@ pub struct Account {
     /// Dossiers cochés (même ordre que `folders`).
     pub checked: Vec<bool>,
     pub loading: Option<Receiver<Result<Vec<Folder>, crate::imap::Error>>>,
+    /// Source locale (PST/OST) : pas de mot de passe ni de serveur.
+    pub local: Option<LocalFile>,
+    pub local_loading: Option<Receiver<Result<local::Listing, LocalError>>>,
     pub error: Option<String>,
     /// Indicateur de connexion (en cours, puis état final 1 s).
     pub logo: Logo,
@@ -89,7 +108,18 @@ pub struct Account {
 
 impl Account {
     pub fn new(saved: SavedAccount) -> Self {
-        Self { saved, password: Zeroizing::new(String::new()), include: true, out_name: String::new(), folders: None, checked: vec![], loading: None, error: None, logo: new_op_logo() }
+        Self { saved, password: Zeroizing::new(String::new()), include: true, out_name: String::new(), folders: None, checked: vec![], loading: None, local: None, local_loading: None, error: None, logo: new_op_logo() }
+    }
+
+    /// Compte alimenté par un fichier PST/OST : le nom du fichier sert de libellé et
+    /// l'adresse éventuelle qu'il contient d'identifiant (nom du dossier de sauvegarde).
+    pub fn new_local(path: PathBuf) -> Self {
+        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let user = sources::address_from_file_name(&name).unwrap_or_default();
+        let saved = SavedAccount { label: name, server: Server { host: String::new(), port: 0, user } };
+        let mut acc = Self::new(saved);
+        acc.local = Some(LocalFile { path, use_copy: true, copy: None, cancel: Arc::new(AtomicBool::new(false)), unreadable: 0 });
+        acc
     }
 
     /// Adresse de la boîte, si l'identifiant en est une.
@@ -104,7 +134,7 @@ impl Account {
 
     /// Dossiers lus et mot de passe disponible : la boîte peut être exportée.
     pub fn is_ready(&self) -> bool {
-        self.folders.is_some() && !self.password.is_empty()
+        self.folders.is_some() && (self.local.is_some() || !self.password.is_empty())
     }
 
     pub fn selected_folders(&self) -> Vec<Folder> {
@@ -149,6 +179,10 @@ pub struct Progress {
     pub folders_done: usize,
     pub folders_total: usize,
     pub errors: Vec<String>,
+    /// Éléments non exportés avec leur raison (ce ne sont pas des erreurs).
+    pub notes: Vec<String>,
+    /// Total des éléments non exportés.
+    pub skipped: u64,
     /// Nombre de boîtes de l'export.
     pub mailboxes_total: usize,
 }
@@ -182,6 +216,9 @@ pub struct App {
     pub update_msg: Option<String>,
     pub check_logo: Logo,
     pub scan_logo: Logo,
+    /// Outlook classique est-il ouvert ? (`None` : pas encore vérifié)
+    pub outlook_running: Option<bool>,
+    outlook_rx: Option<Receiver<bool>>,
     pub export_logo: Logo,
     /// Bilan par boîte, conservé après la fin de l'export.
     pub summaries: Vec<MailboxSummary>,
@@ -240,6 +277,8 @@ impl App {
             update_msg: None,
             check_logo: new_op_logo(),
             scan_logo: new_op_logo(),
+            outlook_running: None,
+            outlook_rx: None,
             export_logo: new_op_logo(),
             summaries: vec![],
             install_rx: None,
@@ -294,7 +333,8 @@ impl App {
     }
 
     pub fn save_settings(&mut self) {
-        self.settings.accounts = self.accounts.iter().map(|a| a.saved.clone()).collect();
+        // Les sources locales (fichiers) ne sont pas des comptes à retenir d'une session à l'autre.
+        self.settings.accounts = self.accounts.iter().filter(|a| a.local.is_none()).map(|a| a.saved.clone()).collect();
         if let Err(e) = rusty_core::settings::save(&self.work_dir, &self.settings) {
             log::warn!("Réglages non enregistrés : {e}");
         }
@@ -314,6 +354,52 @@ impl App {
         self.logo.start(now);
     }
 
+    /// Ajoute un fichier PST/OST comme source (sans doublon) et vérifie si Outlook tourne.
+    pub fn add_local_file(&mut self, path: PathBuf) {
+        let known = |a: &Account| a.local.as_ref().is_some_and(|l| l.path == path);
+        if !self.accounts.iter().any(known) {
+            self.accounts.push(Account::new_local(path));
+        }
+        self.check_outlook();
+    }
+
+    /// Vérifie dans un fil séparé si Outlook classique est ouvert (`tasklist` prend un instant).
+    pub fn check_outlook(&mut self) {
+        if self.outlook_rx.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(local::access::outlook_running());
+        });
+        self.outlook_rx = Some(rx);
+    }
+
+    /// Demande à Outlook de se fermer proprement ; la vérification suivante dira s'il l'a fait.
+    pub fn close_outlook(&mut self) {
+        std::thread::spawn(|| {
+            let _ = local::access::request_outlook_close();
+        });
+        self.outlook_running = None;
+    }
+
+    /// Lecture des dossiers d'un fichier PST/OST (copie temporaire éventuelle comprise),
+    /// dans un fil séparé : un OST peut peser plusieurs Go.
+    pub fn load_local(&mut self, idx: usize, now: f64) {
+        let Some(acc) = self.accounts.get_mut(idx) else { return };
+        let Some(l) = acc.local.as_mut() else { return };
+        l.cancel = Arc::new(AtomicBool::new(false));
+        let (path, use_copy, existing, cancel) = (l.path.clone(), l.use_copy, l.copy.clone(), l.cancel.clone());
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(local::list_folders(&path, use_copy, existing, &cancel));
+        });
+        acc.local_loading = Some(rx);
+        acc.error = None;
+        acc.logo.start(now);
+        self.logo.start(now);
+    }
+
     /// Lance l'export des boîtes cochées, puis efface leurs mots de passe de la mémoire de
     /// l'interface : le fil de l'export garde sa propre copie, effacée à sa fin.
     pub fn start_export(&mut self, now: f64) {
@@ -325,8 +411,10 @@ impl App {
             .zip(naming::unique_names(&names))
             .map(|(a, dir_name)| JobAccount {
                 label: a.saved.label.clone(),
-                server: a.saved.server.clone(),
-                password: a.password.clone(),
+                source: match &a.local {
+                    Some(l) => Source::File { path: l.path.clone(), use_copy: l.use_copy, copy: l.copy.clone() },
+                    None => Source::Imap { server: a.saved.server.clone(), password: a.password.clone() },
+                },
                 dir_name,
                 folders: a.selected_folders(),
             })
@@ -375,7 +463,36 @@ impl App {
             self.detection = Some(d);
             self.scan_logo.finish(true, now);
         }
+        if let Some(running) = self.outlook_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.outlook_rx = None;
+            self.outlook_running = Some(running);
+        }
         let mut finished_loading = None;
+        for (i, acc) in self.accounts.iter_mut().enumerate() {
+            if let Some(result) = acc.local_loading.as_ref().and_then(|rx| rx.try_recv().ok()) {
+                acc.local_loading = None;
+                match result {
+                    Ok(listing) => {
+                        acc.logo.finish(true, now);
+                        acc.checked = vec![true; listing.folders.len()];
+                        acc.folders = Some(listing.folders);
+                        if let Some(l) = acc.local.as_mut() {
+                            l.copy = listing.copy;
+                            l.unreadable = listing.unreadable;
+                        }
+                        finished_loading = Some((i, true));
+                    }
+                    Err(e) => {
+                        acc.logo.finish(false, now);
+                        // Annulation volontaire : pas de message d'erreur.
+                        if let Some((key, detail)) = e.key() {
+                            acc.error = Some(format!("{} ({detail})", self.lang.t(key)));
+                        }
+                        finished_loading = Some((i, false));
+                    }
+                }
+            }
+        }
         for (i, acc) in self.accounts.iter_mut().enumerate() {
             if let Some(result) = acc.loading.as_ref().and_then(|rx| rx.try_recv().ok()) {
                 acc.loading = None;
@@ -411,6 +528,11 @@ impl App {
                 Event::Error { key, detail, place } => {
                     self.progress.errors.push(format!("{place} : {} ({detail})", self.lang.t(key)));
                 }
+                Event::Skipped { key, count, detail, place } => {
+                    self.progress.skipped += u64::from(count);
+                    let detail = if detail.is_empty() { String::new() } else { format!(" ({detail})") };
+                    self.progress.notes.push(format!("{place} : {count} × {}{detail}", self.lang.t(key)));
+                }
                 Event::AccountDone { label, messages, errors } => {
                     self.summaries.push(MailboxSummary { label, messages, errors });
                 }
@@ -421,6 +543,10 @@ impl App {
                     self.progress.folders_done += usize::from(!self.progress.folder.is_empty());
                     self.logo.finish(errors == 0 && !cancelled, now);
                     self.last_result = Some((messages, errors, cancelled, dest));
+                    // Les copies temporaires ne servent plus : on libère l'espace disque.
+                    for l in self.accounts.iter_mut().filter_map(|a| a.local.as_mut()) {
+                        l.copy = None;
+                    }
                 }
             }
         }
@@ -649,7 +775,7 @@ impl eframe::App for App {
         self.kit_windows(ctx);
         self.toasts.show(ctx);
         self.zones.end_frame(ctx);
-        if self.exporting() || self.update_rx.is_some() || self.detect_rx.is_some() || self.accounts.iter().any(|a| a.loading.is_some()) {
+        if self.exporting() || self.update_rx.is_some() || self.detect_rx.is_some() || self.outlook_rx.is_some() || self.accounts.iter().any(|a| a.loading.is_some() || a.local_loading.is_some()) {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
     }
