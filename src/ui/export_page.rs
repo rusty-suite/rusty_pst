@@ -3,7 +3,7 @@
 //! destination et du nom de chaque boîte, puis avancement. Les règles de passage d'une
 //! étape à l'autre sont dans `wizard.rs` ; ici on ne fait qu'afficher.
 
-use crate::app::{App, Section};
+use crate::app::{Account, App, Section};
 use crate::export::Format;
 use crate::wizard::{self, Facts, Step};
 use rusty_ui::{self as ui_kit, tokens as tk, ButtonKind, Text, TextField, Tone};
@@ -24,6 +24,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
         });
         ui.label(Text::Body.rich(&app.progress.folder).color(tk::TEXT_PRIMARY));
         summaries_list(app, ui);
+        notes_list(app, ui);
         ui_kit::progress_bar(ui, "export_progress", fraction, &label, &right, &[]);
         if ui_kit::button(ui, &lang.t("export.cancel"), ButtonKind::Destructive).clicked() {
             app.cancel_export();
@@ -44,6 +45,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
         });
         ui_kit::banner(ui, tone, &title, Some(&text));
         summaries_list(app, ui);
+        notes_list(app, ui);
         errors_list(app, ui);
     }
 
@@ -135,7 +137,13 @@ fn mailboxes_step(app: &mut App, ui: &mut egui::Ui, now: f64) {
     }
 
     let mut load = None;
+    let mut local_actions: Vec<LocalAction> = Vec::new();
+    let outlook = app.outlook_running;
     for (i, acc) in app.accounts.iter_mut().enumerate() {
+        if acc.local.is_some() {
+            local_card(ui, &lang, acc, i, outlook, &mut local_actions);
+            continue;
+        }
         ui_kit::card(ui, |ui| {
             let value = if acc.include { lang.t("export.included") } else { lang.t("export.excluded") };
             let s = &acc.saved.server;
@@ -171,6 +179,117 @@ fn mailboxes_step(app: &mut App, ui: &mut egui::Ui, now: f64) {
     }
     if let Some(i) = load {
         app.load_folders(i, now);
+    }
+    for action in local_actions {
+        match action {
+            LocalAction::Load(i) => app.load_local(i, now),
+            LocalAction::CloseOutlook => app.close_outlook(),
+            LocalAction::CheckOutlook => app.check_outlook(),
+        }
+    }
+    local_files_section(app, ui);
+}
+
+/// Action demandée par une carte de fichier local (exécutée après le dessin : `app` est
+/// emprunté pendant la boucle).
+enum LocalAction {
+    Load(usize),
+    CloseOutlook,
+    CheckOutlook,
+}
+
+/// Carte d'un fichier Outlook local : pas de mot de passe, mais Outlook ouvert (verrou),
+/// copie temporaire et lecture des dossiers.
+fn local_card(ui: &mut egui::Ui, lang: &crate::lang::Lang, acc: &mut Account, idx: usize, outlook: Option<bool>, actions: &mut Vec<LocalAction>) {
+    let Some(local) = acc.local.as_mut() else { return };
+    let loading = acc.local_loading.is_some();
+    let is_ost = local.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ost"));
+    ui_kit::card(ui, |ui| {
+        let value = if acc.include { lang.t("export.included") } else { lang.t("export.excluded") };
+        let kind = if is_ost { lang.t("sources.kind_ost") } else { lang.t("sources.kind_pst") };
+        let subtitle = format!("{} \u{b7} {kind}", local.path.display());
+        ui_kit::setting_row(ui, &acc.saved.label, Some(&subtitle), |ui| {
+            ui_kit::slider2(ui, &mut acc.include, &value);
+        });
+        if !acc.include {
+            return;
+        }
+        if outlook == Some(true) {
+            ui_kit::banner(ui, Tone::Warning, &lang.t("local.outlook_open"), Some(&lang.t("local.outlook_open_text")));
+            ui.horizontal(|ui| {
+                if ui_kit::button(ui, &lang.t("local.close_outlook"), ButtonKind::Secondary).clicked() {
+                    actions.push(LocalAction::CloseOutlook);
+                }
+                if ui_kit::button(ui, &lang.t("local.recheck"), ButtonKind::Quiet).clicked() {
+                    actions.push(LocalAction::CheckOutlook);
+                }
+            });
+        }
+        if acc.folders.is_none() {
+            ui.checkbox(&mut local.use_copy, lang.t("local.use_copy"));
+            ui.label(Text::Caption.rich(lang.t("local.use_copy_help")).color(tk::TEXT_MUTED));
+        }
+        if is_ost {
+            ui.label(Text::Caption.rich(lang.t("local.ost_note")).color(tk::TEXT_MUTED));
+        }
+        ui.horizontal(|ui| {
+            super::op_indicator(ui, &mut acc.logo);
+            if loading {
+                ui.label(Text::Caption.rich(lang.t("local.reading")).color(tk::TEXT_SECONDARY));
+                if ui_kit::button(ui, &lang.t("export.cancel"), ButtonKind::Destructive).clicked() {
+                    local.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            } else if acc.folders.is_none() {
+                if ui_kit::button(ui, &lang.t("local.read"), ButtonKind::Secondary).clicked() {
+                    actions.push(LocalAction::Load(idx));
+                }
+            }
+            if let Some(folders) = &acc.folders {
+                ui.label(ui_kit::icons::rich(ui_kit::icons::CHECK, 14.0).color(tk::SUCCESS));
+                ui.label(Text::Caption.rich(lang.tf("accounts.folders_found", &[("count", &folders.len().to_string())])).color(tk::TEXT_SECONDARY));
+            }
+        });
+        if local.unreadable > 0 {
+            let text = lang.tf("local.unreadable_folders", &[("count", &local.unreadable.to_string())]);
+            ui.label(Text::Caption.rich(text).color(tk::WARNING));
+        }
+        if let Some(e) = &acc.error {
+            ui.label(Text::Caption.rich(e).color(tk::DANGER_TEXT));
+        }
+    });
+}
+
+/// Ajout d'un fichier Outlook local : ceux que la détection a trouvés, ou un fichier choisi.
+fn local_files_section(app: &mut App, ui: &mut egui::Ui) {
+    let lang = app.lang.clone();
+    ui.label(Text::Overline.rich(lang.t("local.title")).color(tk::TEXT_SECONDARY));
+    let mut add: Option<std::path::PathBuf> = None;
+    ui_kit::card(ui, |ui| {
+        ui.label(Text::Caption.rich(lang.t("local.intro")).color(tk::TEXT_SECONDARY));
+        let detected: Vec<_> = app.detection.iter().flat_map(|d| d.files.iter()).collect();
+        for f in detected {
+            let already = app.accounts.iter().any(|a| a.local.as_ref().is_some_and(|l| l.path == f.path));
+            if already {
+                continue;
+            }
+            let name = f.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            ui.horizontal(|ui| {
+                ui.label(Text::Body.rich(format!("{name} \u{b7} {}", crate::sources::human_size(f.size))).color(tk::TEXT_PRIMARY));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui_kit::button(ui, &lang.t("local.add"), ButtonKind::Secondary).clicked() {
+                        add = Some(f.path.clone());
+                    }
+                });
+            });
+        }
+        if ui_kit::button(ui, &lang.t("local.browse"), ButtonKind::Quiet).clicked() {
+            if let Some(path) = rfd::FileDialog::new().add_filter("Outlook", &["pst", "ost"]).pick_file() {
+                add = Some(path);
+            }
+        }
+    });
+    if let Some(path) = add {
+        app.add_local_file(path);
     }
 }
 
@@ -234,11 +353,15 @@ fn destination_step(app: &mut App, ui: &mut egui::Ui) {
     ui_kit::card(ui, |ui| {
         ui.label(Text::Caption.rich(lang.t("wizard.names_help")).color(tk::TEXT_MUTED));
         for acc in app.accounts.iter_mut().filter(|a| a.include) {
-            let label = format!("{} \u{b7} {}", acc.saved.label, acc.saved.server.user);
+            let label = if acc.saved.server.user.is_empty() {
+                acc.saved.label.clone()
+            } else {
+                format!("{} \u{b7} {}", acc.saved.label, acc.saved.server.user)
+            };
             TextField { label: Some(&label), mono: true, ..Default::default() }.show(ui, &mut acc.out_name);
         }
     });
-    if app.accounts.iter().any(|a| a.include && a.password.is_empty()) {
+    if app.accounts.iter().any(|a| a.include && a.local.is_none() && a.password.is_empty()) {
         ui_kit::banner(ui, Tone::Warning, &lang.t("wizard.password_again"), Some(&lang.t("wizard.password_again_text")));
     }
 }
@@ -256,6 +379,20 @@ fn summaries_list(app: &App, ui: &mut egui::Ui) {
                 ui.label(ui_kit::icons::rich(icon, 14.0).color(color));
                 ui.label(Text::Body.rich(line).color(tk::TEXT_PRIMARY));
             });
+        }
+    });
+}
+
+/// Éléments non exportés (rendez-vous, contacts, messages illisibles...) avec la raison.
+fn notes_list(app: &App, ui: &mut egui::Ui) {
+    if app.progress.notes.is_empty() {
+        return;
+    }
+    ui_kit::card(ui, |ui| {
+        let title = app.lang.tf("export.skipped_title", &[("count", &app.progress.skipped.to_string())]);
+        ui.label(Text::BodyStrong.rich(title).color(tk::TEXT_PRIMARY));
+        for n in &app.progress.notes {
+            ui.label(Text::Caption.rich(n).color(tk::TEXT_SECONDARY));
         }
     });
 }

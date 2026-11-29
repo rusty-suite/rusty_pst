@@ -20,7 +20,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 ui.vertical(|ui| {
                     ui.label(Text::Heading.rich(&acc.saved.label).color(tk::TEXT_PRIMARY));
                     let s = &acc.saved.server;
-                    ui.label(Text::Caption.rich(format!("{} · {}:{}", s.user, s.host, s.port)).color(tk::TEXT_SECONDARY));
+                    let detail = match &acc.local {
+                        Some(l) => l.path.display().to_string(),
+                        None => format!("{} · {}:{}", s.user, s.host, s.port),
+                    };
+                    ui.label(Text::Caption.rich(detail).color(tk::TEXT_SECONDARY));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui_kit::icon_button(ui, ui_kit::icons::TRASH, &lang.t("accounts.remove")).clicked() {
