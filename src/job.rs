@@ -6,6 +6,7 @@
 
 use crate::export::Format;
 use crate::imap::{self, Folder, Server};
+use crate::local::{self, access, pst::LocalPst};
 use crate::naming;
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -22,13 +23,23 @@ pub fn list_folders(server: &Server, password: &str) -> Result<Vec<Folder>, imap
     folders
 }
 
+/// D'où viennent les messages d'une boîte.
+#[derive(Clone)]
+pub enum Source {
+    Imap {
+        server: Server,
+        /// Effacé de la mémoire dès que le fil de l'export se termine.
+        password: Zeroizing<String>,
+    },
+    /// Fichier PST/OST local, lu sans IMAP.
+    File { path: PathBuf, use_copy: bool, copy: Option<Arc<access::TempCopy>> },
+}
+
 /// Un compte à exporter.
 #[derive(Clone)]
 pub struct JobAccount {
     pub label: String,
-    pub server: Server,
-    /// Effacé de la mémoire dès que le fil de l'export se termine.
-    pub password: Zeroizing<String>,
+    pub source: Source,
     /// Nom du dossier de cette boîte sous la destination (déjà rendu sûr et unique).
     pub dir_name: String,
     pub folders: Vec<Folder>,
@@ -49,6 +60,9 @@ pub enum Event {
     Progress { done: u32 },
     /// Erreur sur un compte ou un dossier (clé de langue, détail, lieu).
     Error { key: &'static str, detail: String, place: String },
+    /// Éléments non exportés (clé de la raison, nombre, détail éventuel, lieu) : ce n'est
+    /// pas une erreur de l'export, mais l'utilisateur doit pouvoir le savoir.
+    Skipped { key: &'static str, count: u32, detail: String, place: String },
     /// Boîte terminée : messages écrits et erreurs de cette boîte seulement.
     AccountDone { label: String, messages: u64, errors: usize },
     /// Fin (annulée ou non) : messages écrits, erreurs, dossier de sortie.
@@ -72,7 +86,18 @@ pub fn run(job: Job, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
         };
         // Une sauvegarde du même jour n'est jamais écrasée : le dossier est suffixé si besoin.
         let root = job.dest.join(naming::free_dir_name(&job.dest, &acc.dir_name));
-        let mut session = match imap::connect(&acc.server, &acc.password) {
+        let (server, password) = match &acc.source {
+            Source::Imap { server, password } => (server, password),
+            Source::File { path, use_copy, copy } => {
+                let cancelled = export_file(acc, path, *use_copy, copy.clone(), &root, job.format, &tx, &cancel, &mut messages, &fail);
+                done(&tx, messages);
+                if cancelled {
+                    break 'accounts;
+                }
+                continue;
+            }
+        };
+        let mut session = match imap::connect(server, password) {
             Ok(s) => s,
             Err(e) => {
                 let (key, detail) = e.key();
@@ -140,4 +165,62 @@ pub fn run(job: Job, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
     }
     let errors = errors.get();
     let _ = tx.send(Event::Finished { messages, errors, cancelled: cancel.load(Ordering::Relaxed), dest: job.dest });
+}
+
+/// Exporte un fichier PST/OST (copie temporaire éventuelle comprise). Renvoie vrai si
+/// l'export a été annulé. Le fichier est ouvert dans ce fil : la lecture n'est pas `Send`.
+#[allow(clippy::too_many_arguments)]
+fn export_file(
+    acc: &JobAccount,
+    path: &std::path::Path,
+    use_copy: bool,
+    copy: Option<Arc<access::TempCopy>>,
+    root: &std::path::Path,
+    format: Format,
+    tx: &Sender<Event>,
+    cancel: &AtomicBool,
+    messages: &mut u64,
+    fail: &dyn Fn(&Sender<Event>, &'static str, String, String),
+) -> bool {
+    let label = acc.label.clone();
+    // Copie temporaire : supprimée à la fin de cette fonction (dernier détenteur).
+    let opened = match access::prepare(path, use_copy, copy, cancel) {
+        Ok(o) => o,
+        Err(e) => {
+            let err = local::LocalError::Access(e);
+            if let Some((key, detail)) = err.key() {
+                fail(tx, key, detail, label);
+            }
+            return cancel.load(Ordering::Relaxed);
+        }
+    };
+    let file = match LocalPst::open(&opened.path) {
+        Ok(f) => f,
+        Err(e) => {
+            let (key, detail) = e.key();
+            fail(tx, key, detail, label);
+            return false;
+        }
+    };
+    let mut writer = format.writer(root);
+    let (written, cancelled) = local::export(&file, &acc.folders, writer.as_mut(), cancel, &mut |r| {
+        let place = |p: &[String]| format!("{label} / {}", p.join(" / "));
+        match r {
+            local::Report::Folder { path, total } => {
+                let _ = tx.send(Event::Folder { account: label.clone(), path, total });
+            }
+            local::Report::Progress { done } => {
+                let _ = tx.send(Event::Progress { done });
+            }
+            local::Report::Skipped { path, key, count, detail } => {
+                let _ = tx.send(Event::Skipped { key, count, detail, place: place(&path) });
+            }
+            local::Report::FolderError { path, key, detail } => fail(tx, key, detail, place(&path)),
+        }
+    });
+    *messages += written;
+    if let Err(e) = writer.finish() {
+        fail(tx, "error.write", e.to_string(), label);
+    }
+    cancelled
 }

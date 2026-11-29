@@ -8,6 +8,15 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- Source « Fichier Outlook local » dans l'assistant d'export, à côté des comptes IMAP : lecture directe d'un PST (ANSI et Unicode) ou d'un OST (Outlook 2013+ compris, non vérifié sur un vrai fichier) sans IMAP, en Rust pur (`outlook-pst-ost`, `mail-builder`), exportée en EML, MBOX ou Maildir avec toute la hiérarchie des dossiers.
+- Reconstruction des messages : en-têtes de transport d'origine conservés quand ils existent, structure MIME refaite (texte, HTML, pièces jointes, images incrustées, messages joints en `.eml`), sujets encodés, indicateurs lu/répondu/marqué/brouillon.
+- Fichier verrouillé ou Outlook ouvert : détection d'`OUTLOOK.EXE`, demande de fermeture propre, lecture d'une copie temporaire supprimée ensuite (l'original n'est jamais modifié) ; annulation possible pendant la copie, la lecture des dossiers et l'export.
+- Bilan des éléments non exportés avec leur raison (rendez-vous, contacts, tâches ; messages illisibles).
+
+### Modifié
+- Les textes de la détection d'Outlook ne disent plus que les OST/PST ne sont pas lus.
+
 ## [0.3.0] - 2026-11-29
 
 ### Ajouté

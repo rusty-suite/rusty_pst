@@ -1,11 +1,10 @@
 //! Détection des données locales d'Outlook classique (fichiers OST et PST).
 //!
 //! Lecture seule et sans effet de bord : on liste les fichiers (taille, date) et les
-//! adresses des profils Outlook, rien n'est ouvert ni copié. Le contenu d'un OST/PST
-//! n'est volontairement pas lu ici : ces fichiers ne contiennent pas les messages au
-//! format RFC 5322 mais des propriétés MAPI, et un OST n'est qu'un cache de la boîte du
-//! serveur. La sauvegarde complète passe donc par IMAP (voir `imap.rs`) ; ce module
-//! sert à repérer les boîtes à sauvegarder et à guider l'utilisateur.
+//! adresses des profils Outlook, rien n'est ouvert ni copié ici. Le contenu d'un OST/PST
+//! est lu par le module `local` (propriétés MAPI converties en messages) ; un OST n'est
+//! qu'un cache de la boîte du serveur, la sauvegarde par IMAP (voir `imap.rs`) reste la
+//! plus complète. Ce module sert à repérer les boîtes et les fichiers à sauvegarder.
 //!
 //! Tout le parsing (adresse dans un nom de fichier, sortie de `reg query`) est en
 //! fonctions pures pour pouvoir être testé sans Outlook ni Windows.

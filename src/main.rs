@@ -13,6 +13,7 @@ mod export;
 mod imap;
 mod job;
 mod lang;
+mod local;
 mod naming;
 mod sources;
 mod ui;
