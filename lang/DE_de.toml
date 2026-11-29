@@ -38,6 +38,8 @@ microsoft = "Microsoft akzeptiert bei den meisten Konten keine Passwörter mehr 
 other = "Geben Sie den IMAP-Server Ihres Anbieters ein."
 
 [export]
+mailbox_progress = "Postfach {n} von {total}"
+mailbox_summary = "{name}: {messages} Nachricht(en) gesichert, {errors} Fehler"
 intro = "Folgen Sie den Schritten, um Ihre Postfächer zu sichern: Postfächer und Ordner, Format und Speicherort wählen."
 folders = "Konten und Ordner"
 included = "Einbezogen"

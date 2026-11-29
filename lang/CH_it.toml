@@ -38,6 +38,8 @@ microsoft = "Microsoft non accetta più le password per IMAP sulla maggior parte
 other = "Inserisci il server IMAP indicato dal tuo fornitore."
 
 [export]
+mailbox_progress = "Casella {n} di {total}"
+mailbox_summary = "{name}: {messages} messaggio/i salvato/i, {errors} errore/i"
 intro = "Seguite i passi per salvare le vostre caselle: scelta delle caselle e delle cartelle, del formato e di dove scrivere il salvataggio."
 folders = "Account e cartelle"
 included = "Incluso"

@@ -38,6 +38,8 @@ microsoft = "Microsoft n'accepte plus les mots de passe en IMAP sur la plupart d
 other = "Saisissez le serveur IMAP indiqué par votre fournisseur."
 
 [export]
+mailbox_progress = "Boîte {n} sur {total}"
+mailbox_summary = "{name} : {messages} message(s) sauvegardé(s), {errors} erreur(s)"
 intro = "Suivez les étapes pour sauvegarder vos boîtes : choix des boîtes et des dossiers, du format et de l'endroit où écrire la sauvegarde."
 folders = "Comptes et dossiers"
 included = "Inclus"

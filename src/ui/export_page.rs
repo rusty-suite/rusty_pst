@@ -17,7 +17,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
         let fraction = if p.folders_total == 0 { 0.0 } else { p.folders_done as f32 / p.folders_total as f32 };
         let label = lang.tf("export.folder_progress", &[("done", &p.done.to_string()), ("total", &p.total.to_string())]);
         let right = lang.tf("export.folders_count", &[("done", &p.folders_done.to_string()), ("total", &p.folders_total.to_string())]);
-        ui.label(Text::BodyStrong.rich(&p.folder).color(tk::TEXT_PRIMARY));
+        let mailbox = lang.tf("export.mailbox_progress", &[("n", &(app.summaries.len() + 1).min(p.mailboxes_total).to_string()), ("total", &p.mailboxes_total.to_string())]);
+        ui.horizontal(|ui| {
+            super::op_indicator(ui, &mut app.export_logo);
+            ui.label(Text::BodyStrong.rich(mailbox).color(tk::TEXT_PRIMARY));
+        });
+        ui.label(Text::Body.rich(&app.progress.folder).color(tk::TEXT_PRIMARY));
+        summaries_list(app, ui);
         ui_kit::progress_bar(ui, "export_progress", fraction, &label, &right, &[]);
         if ui_kit::button(ui, &lang.t("export.cancel"), ButtonKind::Destructive).clicked() {
             app.cancel_export();
@@ -33,7 +39,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
             (false, _) => (Tone::Error, lang.t("export.done_with_errors")),
         };
         let text = lang.tf("export.summary", &[("messages", &messages.to_string()), ("errors", &errors.to_string()), ("path", &dest.display().to_string())]);
+        ui.horizontal(|ui| {
+            super::op_indicator(ui, &mut app.export_logo);
+        });
         ui_kit::banner(ui, tone, &title, Some(&text));
+        summaries_list(app, ui);
         errors_list(app, ui);
     }
 
@@ -140,6 +150,7 @@ fn mailboxes_step(app: &mut App, ui: &mut egui::Ui, now: f64) {
                 ui_kit::password_field(ui, &mut acc.password, Some(&lang.t("accounts.password")), Some(&hint));
             }
             ui.horizontal(|ui| {
+                super::op_indicator(ui, &mut acc.logo);
                 if acc.folders.is_none() {
                     let busy = acc.loading.is_some();
                     let label = if busy { lang.t("accounts.connecting") } else { lang.t("accounts.connect") };
@@ -230,6 +241,23 @@ fn destination_step(app: &mut App, ui: &mut egui::Ui) {
     if app.accounts.iter().any(|a| a.include && a.password.is_empty()) {
         ui_kit::banner(ui, Tone::Warning, &lang.t("wizard.password_again"), Some(&lang.t("wizard.password_again_text")));
     }
+}
+
+/// Bilan par boîte (messages sauvegardés, erreurs) : reste affiché après la fin de l'export.
+fn summaries_list(app: &App, ui: &mut egui::Ui) {
+    if app.summaries.is_empty() {
+        return;
+    }
+    ui_kit::card(ui, |ui| {
+        for s in &app.summaries {
+            let line = app.lang.tf("export.mailbox_summary", &[("name", &s.label), ("messages", &s.messages.to_string()), ("errors", &s.errors.to_string())]);
+            let (icon, color) = if s.errors == 0 { (ui_kit::icons::CHECK, tk::SUCCESS) } else { (ui_kit::icons::ERROR, tk::DANGER) };
+            ui.horizontal(|ui| {
+                ui.label(ui_kit::icons::rich(icon, 14.0).color(color));
+                ui.label(Text::Body.rich(line).color(tk::TEXT_PRIMARY));
+            });
+        }
+    });
 }
 
 fn errors_list(app: &App, ui: &mut egui::Ui) {

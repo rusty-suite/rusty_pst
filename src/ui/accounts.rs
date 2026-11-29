@@ -86,6 +86,7 @@ fn detected_sources(app: &mut App, ui: &mut egui::Ui) {
     let lang = app.lang.clone();
     ui.horizontal(|ui| {
         ui.label(Text::Overline.rich(lang.t("sources.title")).color(tk::TEXT_SECONDARY));
+        super::op_indicator(ui, &mut app.scan_logo);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui_kit::button_enabled(ui, app.detection.is_some(), &lang.t("sources.rescan"), ButtonKind::Quiet).clicked() {
                 app.rescan_sources();

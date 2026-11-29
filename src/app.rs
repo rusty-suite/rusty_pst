@@ -8,8 +8,9 @@ use crate::naming;
 use crate::sources::{self, Detection};
 use crate::wizard::{self, Step};
 use rusty_core::settings::CommonSettings;
-use rusty_core::update::{self, Release};
+use rusty_core::update::{self, Release, UpdateStatus};
 use rusty_ui::rusty_logo::{Logo, LogoAnim};
+use crate::ui::new_op_logo;
 use rusty_ui::{self as ui_kit, Tone};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -82,11 +83,13 @@ pub struct Account {
     pub checked: Vec<bool>,
     pub loading: Option<Receiver<Result<Vec<Folder>, crate::imap::Error>>>,
     pub error: Option<String>,
+    /// Indicateur de connexion (en cours, puis état final 1 s).
+    pub logo: Logo,
 }
 
 impl Account {
     pub fn new(saved: SavedAccount) -> Self {
-        Self { saved, password: Zeroizing::new(String::new()), include: true, out_name: String::new(), folders: None, checked: vec![], loading: None, error: None }
+        Self { saved, password: Zeroizing::new(String::new()), include: true, out_name: String::new(), folders: None, checked: vec![], loading: None, error: None, logo: new_op_logo() }
     }
 
     /// Adresse de la boîte, si l'identifiant en est une.
@@ -146,6 +149,16 @@ pub struct Progress {
     pub folders_done: usize,
     pub folders_total: usize,
     pub errors: Vec<String>,
+    /// Nombre de boîtes de l'export.
+    pub mailboxes_total: usize,
+}
+
+/// Bilan d'une boîte exportée.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MailboxSummary {
+    pub label: String,
+    pub messages: u64,
+    pub errors: usize,
 }
 
 pub struct App {
@@ -163,7 +176,15 @@ pub struct App {
     net_rx: Option<Receiver<bool>>,
     lang_rx: Option<Receiver<Result<usize, String>>>,
     pub update: Option<Release>,
-    update_rx: Option<Receiver<Result<Option<Release>, String>>>,
+    update_rx: Option<Receiver<UpdateStatus>>,
+    /// Vérification demandée par le bouton « Vérifier maintenant » (résultat à afficher).
+    manual_check: bool,
+    pub update_msg: Option<String>,
+    pub check_logo: Logo,
+    pub scan_logo: Logo,
+    pub export_logo: Logo,
+    /// Bilan par boîte, conservé après la fin de l'export.
+    pub summaries: Vec<MailboxSummary>,
     pub install_rx: Option<Receiver<Result<(), String>>>,
     args_rx: Receiver<Vec<String>>,
 
@@ -215,6 +236,12 @@ impl App {
             lang_rx: None,
             update: None,
             update_rx: None,
+            manual_check: false,
+            update_msg: None,
+            check_logo: new_op_logo(),
+            scan_logo: new_op_logo(),
+            export_logo: new_op_logo(),
+            summaries: vec![],
             install_rx: None,
             args_rx,
             section: Section::Accounts,
@@ -246,6 +273,7 @@ impl App {
         });
         self.detection = None;
         self.detect_rx = Some(rx);
+        self.scan_logo.start(0.0);
     }
 
     /// Étapes affichées : la préparation n'existe que si Outlook classique a des données locales.
@@ -282,6 +310,7 @@ impl App {
         });
         acc.loading = Some(rx);
         acc.error = None;
+        acc.logo.start(now);
         self.logo.start(now);
     }
 
@@ -305,7 +334,10 @@ impl App {
         if accounts.is_empty() || self.settings.destination.trim().is_empty() {
             return;
         }
+        self.summaries.clear();
+        self.export_logo.start(now);
         self.progress = Progress {
+            mailboxes_total: accounts.len(),
             folders_total: accounts.iter().map(|a| a.folders.len()).sum(),
             ..Progress::default()
         };
@@ -341,6 +373,7 @@ impl App {
                 self.step = Step::Prepare;
             }
             self.detection = Some(d);
+            self.scan_logo.finish(true, now);
         }
         let mut finished_loading = None;
         for (i, acc) in self.accounts.iter_mut().enumerate() {
@@ -348,11 +381,13 @@ impl App {
                 acc.loading = None;
                 match result {
                     Ok(folders) => {
+                        acc.logo.finish(true, now);
                         acc.checked = vec![true; folders.len()];
                         acc.folders = Some(folders);
                         finished_loading = Some((i, true));
                     }
                     Err(e) => {
+                        acc.logo.finish(false, now);
                         let (key, detail) = e.key();
                         acc.error = Some(format!("{} ({detail})", self.lang.t(key)));
                         finished_loading = Some((i, false));
@@ -376,7 +411,11 @@ impl App {
                 Event::Error { key, detail, place } => {
                     self.progress.errors.push(format!("{place} : {} ({detail})", self.lang.t(key)));
                 }
+                Event::AccountDone { label, messages, errors } => {
+                    self.summaries.push(MailboxSummary { label, messages, errors });
+                }
                 Event::Finished { messages, errors, cancelled, dest } => {
+                    self.export_logo.finish(errors == 0 && !cancelled, now);
                     self.export_rx = None;
                     // Le dernier dossier commencé est terminé aussi.
                     self.progress.folders_done += usize::from(!self.progress.folder.is_empty());
@@ -399,11 +438,7 @@ impl App {
                 });
                 self.lang_rx = Some(rx);
                 if self.settings.common.check_updates {
-                    let (tx, rx) = mpsc::channel();
-                    std::thread::spawn(move || {
-                        let _ = tx.send(update::check(APP_ID, APP_ID, VERSION, &user_agent()).map_err(|e| e.to_string()));
-                    });
-                    self.update_rx = Some(rx);
+                    self.spawn_update_check(false);
                 }
             }
         }
@@ -413,11 +448,30 @@ impl App {
                 self.reload_language(ctx);
             }
         }
-        if let Some(result) = self.update_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+        if let Some(status) = self.update_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.update_rx = None;
-            match result {
-                Ok(release) => self.update = release,
-                Err(e) => log::warn!("Vérification des mises à jour impossible : {e}"),
+            let manual = std::mem::take(&mut self.manual_check);
+            let now = ctx.input(|i| i.time);
+            self.check_logo.finish(!matches!(status, UpdateStatus::Failed(_)), now);
+            match status {
+                UpdateStatus::Available(release) => self.update = Some(release),
+                UpdateStatus::UpToDate if manual => self.update_msg = Some(self.lang.t("kit.update_up_to_date")),
+                UpdateStatus::UpToDate => {}
+                UpdateStatus::RateLimited => {
+                    let text = self.lang.t("kit.update_rate_limited");
+                    if manual {
+                        self.update_msg = Some(text);
+                    } else {
+                        // Non bloquant : un simple message, la vérification reprendra plus tard.
+                        self.toasts.push(Tone::Warning, self.lang.t("kit.update_title"), text);
+                    }
+                }
+                UpdateStatus::Failed(e) => {
+                    log::warn!("Vérification des mises à jour impossible : {e}");
+                    if manual {
+                        self.update_msg = Some(e);
+                    }
+                }
             }
         }
         if let Some(result) = self.install_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
@@ -437,6 +491,27 @@ impl App {
         }
         if self.args_rx.try_iter().count() > 0 {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+    }
+
+    /// Vérification des mises à jour en tâche de fond. Automatique : au plus une fois par
+    /// 24 h (`check_throttled`) ; manuelle : sans ce délai (`check_now`). Aucun appel direct
+    /// à GitHub ici, tout passe par le kit.
+    pub fn spawn_update_check(&mut self, manual: bool) {
+        if self.update_rx.is_some() {
+            return;
+        }
+        let (dir, ua) = (self.work_dir.clone(), user_agent());
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let check = if manual { update::check_now } else { update::check_throttled };
+            let _ = tx.send(check(&dir, APP_ID, APP_ID, VERSION, &ua));
+        });
+        self.update_rx = Some(rx);
+        self.manual_check = manual;
+        if manual {
+            self.update_msg = None;
+            self.check_logo.start(0.0);
         }
     }
 
@@ -478,6 +553,10 @@ impl App {
         // avec les autres paramètres et lu au démarrage (voir `check_updates`).
         let mut show_settings = self.show_settings;
         let mut check_updates = self.settings.common.check_updates;
+        let mut check_now = false;
+        let checking = self.update_rx.is_some() && self.manual_check;
+        let update_msg = self.update_msg.clone();
+        let check_logo = &mut self.check_logo;
         ui_kit::dialog(
             ctx,
             "settings",
@@ -493,10 +572,22 @@ impl App {
                     &lang.t("kit.update_on"),
                     &lang.t("kit.update_off"),
                 );
+                ui.horizontal(|ui| {
+                    if ui_kit::button_enabled(ui, !checking, &lang.t("kit.update_check_now"), ui_kit::ButtonKind::Secondary).clicked() {
+                        check_now = true;
+                    }
+                    crate::ui::op_indicator(ui, check_logo);
+                    if let Some(m) = &update_msg {
+                        ui.label(ui_kit::Text::Caption.rich(m).color(ui_kit::tokens::TEXT_SECONDARY));
+                    }
+                });
             },
             |_| {},
         );
         self.show_settings = show_settings;
+        if check_now {
+            self.spawn_update_check(true);
+        }
         if check_updates != self.settings.common.check_updates {
             self.settings.common.check_updates = check_updates;
             self.save_settings();
@@ -558,7 +649,7 @@ impl eframe::App for App {
         self.kit_windows(ctx);
         self.toasts.show(ctx);
         self.zones.end_frame(ctx);
-        if self.exporting() || self.detect_rx.is_some() || self.accounts.iter().any(|a| a.loading.is_some()) {
+        if self.exporting() || self.update_rx.is_some() || self.detect_rx.is_some() || self.accounts.iter().any(|a| a.loading.is_some()) {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
     }
