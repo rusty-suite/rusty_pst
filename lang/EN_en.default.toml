@@ -38,6 +38,8 @@ microsoft = "Microsoft no longer accepts passwords for IMAP on most accounts (mo
 other = "Enter the IMAP server given by your provider."
 
 [export]
+mailbox_progress = "Mailbox {n} of {total}"
+mailbox_summary = "{name}: {messages} message(s) saved, {errors} error(s)"
 intro = "Follow the steps to back up your mailboxes: choose the mailboxes and folders, the format and where to write the backup."
 folders = "Accounts and folders"
 included = "Included"

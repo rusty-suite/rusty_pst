@@ -7,6 +7,7 @@
 use crate::export::Format;
 use crate::imap::{self, Folder, Server};
 use crate::naming;
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -48,20 +49,27 @@ pub enum Event {
     Progress { done: u32 },
     /// Erreur sur un compte ou un dossier (clé de langue, détail, lieu).
     Error { key: &'static str, detail: String, place: String },
+    /// Boîte terminée : messages écrits et erreurs de cette boîte seulement.
+    AccountDone { label: String, messages: u64, errors: usize },
     /// Fin (annulée ou non) : messages écrits, erreurs, dossier de sortie.
     Finished { messages: u64, errors: usize, cancelled: bool, dest: PathBuf },
 }
 
 pub fn run(job: Job, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
     let mut messages = 0u64;
-    let mut errors = 0usize;
-    let mut fail = |tx: &Sender<Event>, key, detail: String, place: String| {
-        errors += 1;
+    // Cell : le compteur est lu entre deux boîtes alors que `fail` le modifie.
+    let errors = Cell::new(0usize);
+    let fail = |tx: &Sender<Event>, key, detail: String, place: String| {
+        errors.set(errors.get() + 1);
         log::warn!("Export : {key} {detail} ({place})");
         let _ = tx.send(Event::Error { key, detail, place });
     };
 
     'accounts: for acc in &job.accounts {
+        let (messages_before, errors_before) = (messages, errors.get());
+        let done = |tx: &Sender<Event>, messages: u64| {
+            let _ = tx.send(Event::AccountDone { label: acc.label.clone(), messages: messages - messages_before, errors: errors.get() - errors_before });
+        };
         // Une sauvegarde du même jour n'est jamais écrasée : le dossier est suffixé si besoin.
         let root = job.dest.join(naming::free_dir_name(&job.dest, &acc.dir_name));
         let mut session = match imap::connect(&acc.server, &acc.password) {
@@ -69,6 +77,7 @@ pub fn run(job: Job, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
             Err(e) => {
                 let (key, detail) = e.key();
                 fail(&tx, key, detail, acc.label.clone());
+                done(&tx, messages);
                 continue;
             }
         };
@@ -76,6 +85,7 @@ pub fn run(job: Job, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
         for folder in acc.folders.iter().filter(|f| f.selectable) {
             if cancel.load(Ordering::Relaxed) {
                 session.logout();
+                done(&tx, messages);
                 break 'accounts;
             }
             let place = format!("{} / {}", acc.label, folder.path.join(" / "));
@@ -126,6 +136,8 @@ pub fn run(job: Job, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
             fail(&tx, "error.write", e.to_string(), acc.label.clone());
         }
         session.logout();
+        done(&tx, messages);
     }
+    let errors = errors.get();
     let _ = tx.send(Event::Finished { messages, errors, cancelled: cancel.load(Ordering::Relaxed), dest: job.dest });
 }

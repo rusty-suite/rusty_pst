@@ -13,9 +13,14 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 - Le contenu des OST/PST n'est pas lu : la sauvegarde complète passe par IMAP (le nouvel Outlook, sans OST, aussi).
 
 ### Modifié
+- Vérification des mises à jour sans API GitHub, au plus une fois par 24 h, avec un bouton « Vérifier maintenant » dans les Paramètres (rusty_kit v0.5.0).
+- Export : progression par boîte (« Boîte n sur N ») et bilan par boîte (messages sauvegardés, erreurs) qui reste affiché à la fin.
 - L'onglet Export devient un assistant en étapes : rappel de synchronisation d'Outlook (si des données locales sont détectées) avec confirmation « C'est fait », liste de contrôle des boîtes, dossiers, puis format, destination et nom de chaque boîte.
 - Le mot de passe IMAP n'est demandé que pour les boîtes cochées (plus dans Comptes), n'est jamais enregistré et est effacé de la mémoire (zeroize) dès que l'export démarre ou que le fil d'export se termine.
 - Chaque boîte est écrite dans son propre dossier, nommé par défaut `adresse_AAAA-MM-JJ` (caractères interdits remplacés, noms rendus uniques) ; une sauvegarde existante du même nom n'est jamais écrasée.
+
+### Corrigé
+- Le statut final (point vert ou rouge) de la connexion, de la recherche d'Outlook, de l'export et de la vérification des mises à jour reste visible 1 s avant que l'indicateur disparaisse.
 
 ## [0.2.0] - 2026-11-29
 

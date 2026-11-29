@@ -3,6 +3,21 @@
 pub mod accounts;
 pub mod export_page;
 
+/// Indicateur « en cours » de 16 px à côté d'un texte : visible pendant le traitement puis
+/// 1 s avec son point vert ou rouge (charte, 04), au lieu de disparaître à la fin.
+pub fn op_indicator(ui: &mut egui::Ui, logo: &mut rusty_ui::rusty_logo::Logo) {
+    let now = ui.input(|i| i.time);
+    if logo.showing(now) {
+        rusty_ui::rusty_logo::ui::logo(ui, logo, 16.0);
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+    }
+}
+
+/// Nouvel indicateur d'opération.
+pub fn new_op_logo() -> rusty_ui::rusty_logo::Logo {
+    rusty_ui::rusty_logo::Logo::new(rusty_ui::rusty_logo::LogoAnim::Orbit)
+}
+
 /// Fournisseurs courants : (nom affiché, serveur IMAP, clé de langue de l'aide).
 /// Le dernier élément est la saisie libre.
 pub const PRESETS: [(&str, &str, &str); 8] = [
