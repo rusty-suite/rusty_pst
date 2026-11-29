@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.3.0] - 2026-11-29
+
 ### Ajouté
 - Détection d'Outlook classique sur Windows (lecture seule) : fichiers OST/PST de `%LOCALAPPDATA%\Microsoft\Outlook` et `Documents\Outlook Files`, avec adresse, taille et date, et adresses des profils Outlook (registre). Bouton « Ajouter comme compte IMAP » (fournisseur deviné d'après le domaine).
 - Le contenu des OST/PST n'est pas lu : la sauvegarde complète passe par IMAP (le nouvel Outlook, sans OST, aussi).
