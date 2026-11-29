@@ -7,14 +7,13 @@ use crate::imap::Server;
 use crate::sources::{self, Kind};
 use rusty_ui::{self as ui_kit, tokens as tk, ButtonKind, Text, TextField, Tone};
 
-pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
+pub fn show(app: &mut App, ui: &mut egui::Ui) {
     ui.label(Text::Caption.rich(app.lang.t("accounts.intro")).color(tk::TEXT_SECONDARY));
     ui_kit::banner(ui, Tone::Info, &app.lang.t("accounts.privacy"), Some(&app.lang.t("accounts.privacy_text")));
 
     let lang = app.lang.clone();
     detected_sources(app, ui);
     let mut remove = None;
-    let mut load = None;
     for (i, acc) in app.accounts.iter_mut().enumerate() {
         ui_kit::card(ui, |ui| {
             ui.horizontal(|ui| {
@@ -29,30 +28,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
                     }
                 });
             });
-            ui_kit::password_field(ui, &mut acc.password, Some(&lang.t("accounts.password")), Some(&lang.t("accounts.password_hint")));
-            ui.horizontal(|ui| {
-                let busy = acc.loading.is_some();
-                let label = if busy { lang.t("accounts.connecting") } else { lang.t("accounts.connect") };
-                if ui_kit::button_enabled(ui, !busy && !acc.password.is_empty(), &label, ButtonKind::Secondary).clicked() {
-                    load = Some(i);
-                }
-                if let Some(folders) = &acc.folders {
-                    let n = folders.iter().filter(|f| f.selectable).count();
-                    ui.label(ui_kit::icons::rich(ui_kit::icons::CHECK, 14.0).color(tk::SUCCESS));
-                    ui.label(Text::Caption.rich(lang.tf("accounts.folders_found", &[("count", &n.to_string())])).color(tk::TEXT_SECONDARY));
-                }
-            });
-            if let Some(e) = &acc.error {
-                ui.label(Text::Caption.rich(e).color(tk::DANGER_TEXT));
-            }
         });
     }
     if let Some(i) = remove {
         app.accounts.remove(i);
         app.save_settings();
-    }
-    if let Some(i) = load {
-        app.load_folders(i, now);
     }
 
     // ── Ajout d'un compte ───────────────────────────────────────────────────────

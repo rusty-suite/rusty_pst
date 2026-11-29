@@ -3041,6 +3041,7 @@ dependencies = [
  "serde",
  "webpki-roots 0.26.11",
  "winresource",
+ "zeroize",
 ]
 
 [[package]]

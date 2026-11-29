@@ -4,7 +4,9 @@ use crate::export::Format;
 use crate::imap::{Folder, Server};
 use crate::job::{self, Event, Job, JobAccount};
 use crate::lang::{self, Lang};
+use crate::naming;
 use crate::sources::{self, Detection};
+use crate::wizard::{self, Step};
 use rusty_core::settings::CommonSettings;
 use rusty_core::update::{self, Release};
 use rusty_ui::rusty_logo::{Logo, LogoAnim};
@@ -13,6 +15,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
+use zeroize::{Zeroize, Zeroizing};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const APP_ID: &str = "rusty_pst";
@@ -68,9 +71,12 @@ pub const SECTIONS: [(Section, &str, &str); 2] = [
 /// État d'un compte pendant la session.
 pub struct Account {
     pub saved: SavedAccount,
-    pub password: String,
+    /// Jamais enregistré ni écrit sur disque ; effacé dès que l'export est lancé.
+    pub password: Zeroizing<String>,
     /// Inclus dans le prochain export.
     pub include: bool,
+    /// Nom du dossier de cette boîte dans la sauvegarde (vide : nom par défaut).
+    pub out_name: String,
     pub folders: Option<Vec<Folder>>,
     /// Dossiers cochés (même ordre que `folders`).
     pub checked: Vec<bool>,
@@ -80,7 +86,22 @@ pub struct Account {
 
 impl Account {
     pub fn new(saved: SavedAccount) -> Self {
-        Self { saved, password: String::new(), include: true, folders: None, checked: vec![], loading: None, error: None }
+        Self { saved, password: Zeroizing::new(String::new()), include: true, out_name: String::new(), folders: None, checked: vec![], loading: None, error: None }
+    }
+
+    /// Adresse de la boîte, si l'identifiant en est une.
+    pub fn address(&self) -> Option<&str> {
+        Some(self.saved.server.user.as_str()).filter(|u| u.contains('@'))
+    }
+
+    /// Nom par défaut du dossier de sauvegarde : adresse (ou nom du compte) + date.
+    pub fn default_out_name(&self, date: chrono::NaiveDate) -> String {
+        naming::default_name(self.address(), &self.saved.label, date)
+    }
+
+    /// Dossiers lus et mot de passe disponible : la boîte peut être exportée.
+    pub fn is_ready(&self) -> bool {
+        self.folders.is_some() && !self.password.is_empty()
     }
 
     pub fn selected_folders(&self) -> Vec<Folder> {
@@ -151,6 +172,10 @@ pub struct App {
     pub detection: Option<Detection>,
     detect_rx: Option<Receiver<Detection>>,
     pub accounts: Vec<Account>,
+    /// Étape de l'assistant de sauvegarde et confirmation du rappel de synchronisation
+    /// (propres à la session : rien n'est enregistré).
+    pub step: Step,
+    pub sync_confirmed: bool,
     pub form: NewAccount,
     pub export_rx: Option<Receiver<Event>>,
     pub cancel: Arc<AtomicBool>,
@@ -196,6 +221,8 @@ impl App {
             detection: None,
             detect_rx: None,
             accounts,
+            step: Step::Mailboxes,
+            sync_confirmed: false,
             form: NewAccount::default(),
             export_rx: None,
             cancel: Arc::new(AtomicBool::new(false)),
@@ -221,6 +248,19 @@ impl App {
         self.detect_rx = Some(rx);
     }
 
+    /// Étapes affichées : la préparation n'existe que si Outlook classique a des données locales.
+    pub fn wizard_steps(&self) -> Vec<Step> {
+        wizard::steps(self.detection.as_ref().is_some_and(Detection::has_local_data))
+    }
+
+    /// Donne un nom par défaut aux boîtes qui n'en ont pas encore (date du jour).
+    pub fn ensure_out_names(&mut self) {
+        let today = chrono::Local::now().date_naive();
+        for a in self.accounts.iter_mut().filter(|a| a.out_name.trim().is_empty()) {
+            a.out_name = a.default_out_name(today);
+        }
+    }
+
     pub fn exporting(&self) -> bool {
         self.export_rx.is_some()
     }
@@ -235,7 +275,7 @@ impl App {
     /// Connexion et lecture des dossiers d'un compte (fil séparé).
     pub fn load_folders(&mut self, idx: usize, now: f64) {
         let Some(acc) = self.accounts.get_mut(idx) else { return };
-        let (server, password) = (acc.saved.server.clone(), acc.password.clone());
+        let (server, password) = (acc.saved.server.clone(), acc.password.clone()); // copie effacée à la fin du fil
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let _ = tx.send(job::list_folders(&server, &password));
@@ -245,19 +285,22 @@ impl App {
         self.logo.start(now);
     }
 
-    /// Lance l'export des comptes inclus.
+    /// Lance l'export des boîtes cochées, puis efface leurs mots de passe de la mémoire de
+    /// l'interface : le fil de l'export garde sa propre copie, effacée à sa fin.
     pub fn start_export(&mut self, now: f64) {
-        let accounts: Vec<JobAccount> = self
-            .accounts
+        self.ensure_out_names();
+        let chosen: Vec<&Account> = self.accounts.iter().filter(|a| a.include && a.is_ready() && !a.selected_folders().is_empty()).collect();
+        let names: Vec<String> = chosen.iter().map(|a| a.out_name.clone()).collect();
+        let accounts: Vec<JobAccount> = chosen
             .iter()
-            .filter(|a| a.include)
-            .map(|a| JobAccount {
+            .zip(naming::unique_names(&names))
+            .map(|(a, dir_name)| JobAccount {
                 label: a.saved.label.clone(),
                 server: a.saved.server.clone(),
                 password: a.password.clone(),
+                dir_name,
                 folders: a.selected_folders(),
             })
-            .filter(|a| !a.folders.is_empty())
             .collect();
         if accounts.is_empty() || self.settings.destination.trim().is_empty() {
             return;
@@ -274,6 +317,9 @@ impl App {
         std::thread::spawn(move || job::run(job, tx, cancel));
         self.export_rx = Some(rx);
         self.logo.start(now);
+        for a in &mut self.accounts {
+            a.password.zeroize();
+        }
         self.save_settings();
     }
 
@@ -290,6 +336,10 @@ impl App {
     fn poll_work(&mut self, now: f64) {
         if let Some(d) = self.detect_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.detect_rx = None;
+            // Outlook classique avec données locales : on commence par le rappel de synchronisation.
+            if d.has_local_data() && !self.sync_confirmed && self.step == Step::Mailboxes {
+                self.step = Step::Prepare;
+            }
             self.detection = Some(d);
         }
         let mut finished_loading = None;
@@ -501,7 +551,7 @@ impl eframe::App for App {
         }
 
         ui_kit::content(ctx, true, |ui| match self.section {
-            Section::Accounts => crate::ui::accounts::show(self, ui, now),
+            Section::Accounts => crate::ui::accounts::show(self, ui),
             Section::Export => crate::ui::export_page::show(self, ui, now),
         });
 
@@ -511,5 +561,57 @@ impl eframe::App for App {
         if self.exporting() || self.detect_rx.is_some() || self.accounts.iter().any(|a| a.loading.is_some()) {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn account(user: &str, password: &str) -> Account {
+        let mut a = Account::new(SavedAccount {
+            label: "Perso".into(),
+            server: Server { host: "imap.example.org".into(), port: 993, user: user.into() },
+        });
+        a.password = Zeroizing::new(password.to_string());
+        a
+    }
+
+    /// Aucun mot de passe dans les réglages : ni dans la structure sérialisée, ni dans le
+    /// fichier réellement écrit sur le disque.
+    #[test]
+    fn password_is_never_written_to_settings() {
+        const SECRET: &str = "s3cr3t-Passw0rd!";
+        let dir = std::env::temp_dir().join(format!("rusty_pst_settings_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let acc = account("marie@example.org", SECRET);
+        let mut settings = Settings::default();
+        settings.accounts = vec![acc.saved.clone()];
+        rusty_core::settings::save(&dir, &settings).unwrap();
+
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            if let Ok(text) = std::fs::read_to_string(entry.path()) {
+                assert!(!text.contains(SECRET), "mot de passe trouvé dans {:?}", entry.path());
+                assert!(!text.to_lowercase().contains("password"));
+            }
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn password_is_erased_on_zeroize() {
+        let mut acc = account("marie@example.org", "secret");
+        assert!(acc.password.len() == 6);
+        acc.password.zeroize();
+        assert!(acc.password.is_empty());
+    }
+
+    #[test]
+    fn default_backup_name_uses_the_address() {
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 11, 29).unwrap();
+        assert_eq!(account("marie@example.org", "").default_out_name(day), "marie@example.org_2026-11-29");
+        assert_eq!(account("marie", "").default_out_name(day), "Perso_2026-11-29");
     }
 }

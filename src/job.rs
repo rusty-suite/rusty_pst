@@ -4,12 +4,14 @@
 //! l'export continue avec les suivants (une boîte partiellement exportée vaut mieux
 //! que rien). L'annulation est vérifiée entre chaque lot de messages.
 
-use crate::export::{safe_name, Format};
+use crate::export::Format;
 use crate::imap::{self, Folder, Server};
+use crate::naming;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
+use zeroize::Zeroizing;
 
 /// Liste des dossiers d'un compte (test de connexion compris).
 pub fn list_folders(server: &Server, password: &str) -> Result<Vec<Folder>, imap::Error> {
@@ -24,7 +26,10 @@ pub fn list_folders(server: &Server, password: &str) -> Result<Vec<Folder>, imap
 pub struct JobAccount {
     pub label: String,
     pub server: Server,
-    pub password: String,
+    /// Effacé de la mémoire dès que le fil de l'export se termine.
+    pub password: Zeroizing<String>,
+    /// Nom du dossier de cette boîte sous la destination (déjà rendu sûr et unique).
+    pub dir_name: String,
     pub folders: Vec<Folder>,
 }
 
@@ -57,7 +62,8 @@ pub fn run(job: Job, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
     };
 
     'accounts: for acc in &job.accounts {
-        let root = job.dest.join(safe_name(&acc.label, 80));
+        // Une sauvegarde du même jour n'est jamais écrasée : le dossier est suffixé si besoin.
+        let root = job.dest.join(naming::free_dir_name(&job.dest, &acc.dir_name));
         let mut session = match imap::connect(&acc.server, &acc.password) {
             Ok(s) => s,
             Err(e) => {
