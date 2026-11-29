@@ -4,6 +4,7 @@
 use super::PRESETS;
 use crate::app::{Account, App, SavedAccount};
 use crate::imap::Server;
+use crate::sources::{self, Kind};
 use rusty_ui::{self as ui_kit, tokens as tk, ButtonKind, Text, TextField, Tone};
 
 pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
@@ -11,6 +12,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
     ui_kit::banner(ui, Tone::Info, &app.lang.t("accounts.privacy"), Some(&app.lang.t("accounts.privacy_text")));
 
     let lang = app.lang.clone();
+    detected_sources(app, ui);
     let mut remove = None;
     let mut load = None;
     for (i, acc) in app.accounts.iter_mut().enumerate() {
@@ -96,4 +98,80 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, now: f64) {
             app.save_settings();
         }
     });
+}
+
+/// Outlook classique sur cet ordinateur : fichiers OST/PST et adresses des profils,
+/// avec un bouton pour ajouter une adresse comme compte IMAP.
+fn detected_sources(app: &mut App, ui: &mut egui::Ui) {
+    let lang = app.lang.clone();
+    ui.horizontal(|ui| {
+        ui.label(Text::Overline.rich(lang.t("sources.title")).color(tk::TEXT_SECONDARY));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui_kit::button_enabled(ui, app.detection.is_some(), &lang.t("sources.rescan"), ButtonKind::Quiet).clicked() {
+                app.rescan_sources();
+            }
+        });
+    });
+    let Some(det) = app.detection.clone() else {
+        ui.label(Text::Caption.rich(lang.t("sources.scanning")).color(tk::TEXT_MUTED));
+        return;
+    };
+    if det.files.is_empty() && det.profiles.is_empty() {
+        ui_kit::banner(ui, Tone::Info, &lang.t("sources.none"), Some(&lang.t("sources.none_text")));
+        return;
+    }
+    let mut add: Option<String> = None;
+    ui_kit::card(ui, |ui| {
+        if !det.files.is_empty() {
+            ui.label(Text::Caption.rich(lang.t("sources.files_text")).color(tk::TEXT_SECONDARY));
+            for f in &det.files {
+                let name = f.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                let kind = match f.kind {
+                    Kind::Ost => lang.t("sources.kind_ost"),
+                    Kind::Pst => lang.t("sources.kind_pst"),
+                };
+                let date = f
+                    .modified
+                    .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
+                    .map(|d| d.format("%Y-%m-%d").to_string())
+                    .unwrap_or_else(|| "?".into());
+                let who = f.address.clone().unwrap_or_else(|| lang.t("sources.no_address"));
+                ui.vertical(|ui| {
+                    ui.label(Text::BodyStrong.rich(&who).color(tk::TEXT_PRIMARY));
+                    ui.label(Text::Caption.rich(format!("{name} · {kind}")).color(tk::TEXT_SECONDARY));
+                    let detail = lang.tf("sources.size_date", &[("size", &sources::human_size(f.size)), ("date", &date)]);
+                    ui.label(Text::Caption.rich(detail).color(tk::TEXT_MUTED));
+                });
+            }
+            if det.files.iter().any(|f| f.kind == Kind::Pst) {
+                ui.label(Text::Caption.rich(lang.t("sources.pst_help")).color(tk::TEXT_MUTED));
+            }
+        }
+        let addresses = det.addresses();
+        if !addresses.is_empty() {
+            ui_kit::row_separator(ui);
+            ui.label(Text::Label.rich(lang.t("sources.profiles")).color(tk::TEXT_SECONDARY));
+            for addr in addresses {
+                let known = app.accounts.iter().any(|a| a.saved.server.user.eq_ignore_ascii_case(&addr));
+                ui.horizontal(|ui| {
+                    ui.label(Text::Body.rich(&addr).color(tk::TEXT_PRIMARY));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if known {
+                            ui.label(Text::Caption.rich(lang.t("sources.already")).color(tk::SUCCESS));
+                        } else if ui_kit::button(ui, &lang.t("sources.add"), ButtonKind::Secondary).clicked() {
+                            add = Some(addr.clone());
+                        }
+                    });
+                });
+            }
+        }
+    });
+    if let Some(addr) = add {
+        // Pré-remplit le formulaire d'ajout (fournisseur deviné d'après le domaine).
+        let preset = super::preset_for_address(&addr);
+        app.form.preset = preset;
+        app.form.host = PRESETS[preset].1.to_string();
+        app.form.label = addr.clone();
+        app.form.user = addr;
+    }
 }

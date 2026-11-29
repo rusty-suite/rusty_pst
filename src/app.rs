@@ -4,6 +4,7 @@ use crate::export::Format;
 use crate::imap::{Folder, Server};
 use crate::job::{self, Event, Job, JobAccount};
 use crate::lang::{self, Lang};
+use crate::sources::{self, Detection};
 use rusty_core::settings::CommonSettings;
 use rusty_core::update::{self, Release};
 use rusty_ui::rusty_logo::{Logo, LogoAnim};
@@ -146,6 +147,9 @@ pub struct App {
     args_rx: Receiver<Vec<String>>,
 
     pub section: Section,
+    /// Données locales d'Outlook classique (OST/PST, profils) ; `None` pendant la recherche.
+    pub detection: Option<Detection>,
+    detect_rx: Option<Receiver<Detection>>,
     pub accounts: Vec<Account>,
     pub form: NewAccount,
     pub export_rx: Option<Receiver<Event>>,
@@ -189,6 +193,8 @@ impl App {
             install_rx: None,
             args_rx,
             section: Section::Accounts,
+            detection: None,
+            detect_rx: None,
             accounts,
             form: NewAccount::default(),
             export_rx: None,
@@ -196,11 +202,23 @@ impl App {
             progress: Progress::default(),
             last_result: None,
         };
+        app.rescan_sources();
         if let Some(v) = rolled_back {
             let text = app.lang.tf("kit.update_restored_text", &[("version", &v)]);
             app.toasts.push(Tone::Warning, app.lang.t("kit.update_restored"), text);
         }
         app
+    }
+
+    /// Relance la détection d'Outlook classique (registre + disque) dans un fil séparé :
+    /// l'interface ne doit pas attendre `reg.exe`.
+    pub fn rescan_sources(&mut self) {
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(sources::detect());
+        });
+        self.detection = None;
+        self.detect_rx = Some(rx);
     }
 
     pub fn exporting(&self) -> bool {
@@ -270,6 +288,10 @@ impl App {
     }
 
     fn poll_work(&mut self, now: f64) {
+        if let Some(d) = self.detect_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.detect_rx = None;
+            self.detection = Some(d);
+        }
         let mut finished_loading = None;
         for (i, acc) in self.accounts.iter_mut().enumerate() {
             if let Some(result) = acc.loading.as_ref().and_then(|rx| rx.try_recv().ok()) {
@@ -486,7 +508,7 @@ impl eframe::App for App {
         self.kit_windows(ctx);
         self.toasts.show(ctx);
         self.zones.end_frame(ctx);
-        if self.exporting() || self.accounts.iter().any(|a| a.loading.is_some()) {
+        if self.exporting() || self.detect_rx.is_some() || self.accounts.iter().any(|a| a.loading.is_some()) {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
     }
