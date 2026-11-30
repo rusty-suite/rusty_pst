@@ -8,6 +8,15 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.6.0] - 2026-11-30
+
+### Ajouté
+- Comptes Microsoft (nouvel Outlook, Outlook.com, Microsoft 365) : connexion Microsoft par code (OAuth 2.0, flux « code d'appareil »), lecture par Microsoft Graph, sans IMAP ni mot de passe dans le programme ; chaque message est exporté dans son format d'origine (EML, MBOX, Maildir), arborescence comprise. Jetons gardés en mémoire seulement, renouvelés pendant les longues sauvegardes, limitation de Microsoft respectée.
+- Réglage de l'identifiant d'application Microsoft dans la page Comptes et instructions d'enregistrement (README).
+
+### Modifié
+- README : fichiers OST/PST et détection des programmes de messagerie décrits.
+
 ## [0.5.0] - 2026-11-30
 
 ### Ajouté

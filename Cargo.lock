@@ -3068,7 +3068,7 @@ dependencies = [
 
 [[package]]
 name = "rusty_pst"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "eframe",
@@ -3087,6 +3087,8 @@ dependencies = [
  "rusty_core",
  "rusty_ui",
  "serde",
+ "serde_json",
+ "ureq",
  "webpki-roots 0.26.11",
  "winresource",
  "zeroize",
