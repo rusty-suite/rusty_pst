@@ -48,13 +48,16 @@ pub struct ProfileAccount {
 pub struct Detection {
     pub files: Vec<LocalSource>,
     pub profiles: Vec<ProfileAccount>,
+    /// Programmes de messagerie trouvés et leurs profils (voir `mail_apps`).
+    pub apps: Vec<crate::mail_apps::AppAccounts>,
 }
 
 impl Detection {
     /// Adresses distinctes (fichiers puis profils), sans tenir compte de la casse.
     pub fn addresses(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        let all = self.files.iter().filter_map(|f| f.address.clone()).chain(self.profiles.iter().map(|p| p.address.clone()));
+        let apps = self.apps.iter().flat_map(|a| a.profiles.iter().flat_map(|p| p.addresses.clone()));
+        let all = self.files.iter().filter_map(|f| f.address.clone()).chain(self.profiles.iter().map(|p| p.address.clone())).chain(apps);
         for a in all {
             if !out.iter().any(|o| o.eq_ignore_ascii_case(&a)) {
                 out.push(a);
@@ -89,7 +92,7 @@ pub fn address_from_file_name(file_name: &str) -> Option<String> {
     })
 }
 
-fn looks_like_address(s: &str) -> bool {
+pub fn looks_like_address(s: &str) -> bool {
     let mut parts = s.split('@');
     let (Some(local), Some(domain), None) = (parts.next(), parts.next(), parts.next()) else { return false };
     !local.is_empty()
@@ -225,7 +228,7 @@ pub fn detect() -> Detection {
                 }
             }
         }
-        Detection { files, profiles }
+        Detection { files, profiles, apps: vec![] }
     }
     #[cfg(not(windows))]
     {
@@ -344,6 +347,7 @@ mod tests {
                 ProfileAccount { profile: "p".into(), address: "marie@example.org".into() },
                 ProfileAccount { profile: "p".into(), address: "paul@example.net".into() },
             ],
+            apps: vec![],
         };
         assert_eq!(d.addresses(), vec!["Marie@example.org".to_string(), "paul@example.net".to_string()]);
         assert!(d.has_local_data());

@@ -8,6 +8,10 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Ajouté
+- Programmes de messagerie de l'ordinateur détectés : Outlook classique, nouvel Outlook et Thunderbird. Une carte par programme (symbole, nom, nombre de profils et d'adresses) ; un clic l'ouvre et montre les adresses à récupérer, chacune ajoutable comme compte IMAP.
+- Animation de chargement bien visible pendant la recherche des comptes, puis « Recherche terminée » affiché un instant.
+
 ## [0.4.1] - 2026-11-30
 
 ### Corrigé
