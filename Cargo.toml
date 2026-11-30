@@ -1,6 +1,6 @@
 [package]
 name = "rusty_pst"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Rusty PST : exporter proprement une boîte mail (IMAP) en EML, MBOX ou Maildir, sous-dossiers compris"
