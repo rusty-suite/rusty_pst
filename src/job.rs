@@ -26,6 +26,12 @@ pub fn list_folders(server: &Server, password: &str) -> Result<Vec<Folder>, imap
 /// Signalement d'une erreur pendant l'export : (canal, clé de langue, détail, lieu).
 type Fail<'a> = dyn Fn(&Sender<Event>, &'static str, String, String) + 'a;
 
+/// Compte POP3 : connexion vérifiée ; un seul dossier, la boîte de réception.
+pub fn pop3_folders(server: &Server, password: &str) -> Result<Vec<Folder>, imap::Error> {
+    crate::pop3::Session::connect(server, password)?.quit();
+    Ok(vec![crate::pop3::inbox()])
+}
+
 /// D'où viennent les messages d'une boîte.
 #[derive(Clone)]
 pub enum Source {
@@ -36,6 +42,11 @@ pub enum Source {
     },
     /// Fichier PST/OST local, lu sans IMAP.
     File { path: PathBuf, use_copy: bool, copy: Option<Arc<access::TempCopy>> },
+    /// Compte POP3 (boîte de réception seule, rien n'est supprimé du serveur).
+    Pop3 {
+        server: Server,
+        password: Zeroizing<String>,
+    },
     /// Compte Microsoft lu par Microsoft Graph (nouvel Outlook, Outlook.com, Microsoft 365).
     Graph { client_id: String, token: crate::graph::Token },
 }
@@ -93,6 +104,14 @@ pub fn run(job: Job, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
         let root = job.dest.join(naming::free_dir_name(&job.dest, &acc.dir_name));
         let (server, password) = match &acc.source {
             Source::Imap { server, password } => (server, password),
+            Source::Pop3 { server, password } => {
+                let cancelled = export_pop3(acc, server, password, &root, job.format, &tx, &cancel, &mut messages, &fail);
+                done(&tx, messages);
+                if cancelled {
+                    break 'accounts;
+                }
+                continue;
+            }
             Source::Graph { client_id, token } => {
                 let cancelled = export_graph(acc, client_id, token.clone(), &root, job.format, &tx, &cancel, &mut messages, &fail);
                 done(&tx, messages);
@@ -178,6 +197,77 @@ pub fn run(job: Job, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
     }
     let errors = errors.get();
     let _ = tx.send(Event::Finished { messages, errors, cancelled: cancel.load(Ordering::Relaxed), dest: job.dest });
+}
+
+/// Exporte un compte POP3 : la boîte de réception, message par message.
+/// Renvoie vrai si l'export a été annulé.
+#[allow(clippy::too_many_arguments)]
+fn export_pop3(
+    acc: &JobAccount,
+    server: &Server,
+    password: &str,
+    root: &std::path::Path,
+    format: Format,
+    tx: &Sender<Event>,
+    cancel: &AtomicBool,
+    messages: &mut u64,
+    fail: &Fail<'_>,
+) -> bool {
+    let mut session = match crate::pop3::Session::connect(server, password) {
+        Ok(s) => s,
+        Err(e) => {
+            let (key, detail) = e.key();
+            fail(tx, key, detail, acc.label.clone());
+            return false;
+        }
+    };
+    let total = match session.count() {
+        Ok(n) => n,
+        Err(e) => {
+            let (key, detail) = e.key();
+            fail(tx, key, detail, acc.label.clone());
+            session.quit();
+            return false;
+        }
+    };
+    let folder = crate::pop3::inbox();
+    let place = format!("{} / {}", acc.label, folder.path.join(" / "));
+    let _ = tx.send(Event::Folder { account: acc.label.clone(), path: folder.path.clone(), total });
+    let mut writer = format.writer(root);
+    let mut done = 0u32;
+    if let Err(e) = writer.begin_folder(&folder.path) {
+        fail(tx, "error.write", e.to_string(), place.clone());
+    } else {
+        for n in 1..=total {
+            if cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            match session.retrieve(n) {
+                Ok((raw, meta)) => {
+                    if let Err(e) = writer.write_message(&raw, &meta) {
+                        fail(tx, "error.write", e.to_string(), place.clone());
+                        break;
+                    }
+                    done += 1;
+                }
+                Err(e) => {
+                    let (key, detail) = e.key();
+                    fail(tx, key, detail, place.clone());
+                    break;
+                }
+            }
+            if done.is_multiple_of(25) {
+                let _ = tx.send(Event::Progress { done });
+            }
+        }
+    }
+    let _ = tx.send(Event::Progress { done });
+    *messages += u64::from(done);
+    if let Err(e) = writer.finish() {
+        fail(tx, "error.write", e.to_string(), acc.label.clone());
+    }
+    session.quit();
+    cancel.load(Ordering::Relaxed)
 }
 
 /// Exporte un compte Microsoft par Microsoft Graph : chaque message est récupéré dans son

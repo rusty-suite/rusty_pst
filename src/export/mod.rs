@@ -1,4 +1,5 @@
-//! Formats d'export des messages : EML, MBOX, Maildir.
+//! Formats d'export des messages : EML, MBOX, Maildir, et formats lisibles hors
+//! messagerie : liste CSV (tableur), liste JSON, archive HTML (navigateur).
 //!
 //! Chaque format reçoit les messages bruts (RFC 5322, tels que le serveur les donne) et
 //! la hiérarchie complète des dossiers : la structure de la boîte, sous-dossiers compris,
@@ -7,12 +8,17 @@
 //! par le format MBOX.
 
 mod eml;
+mod html;
 mod maildir;
 mod mbox;
+mod summary;
+mod table;
 
 pub use eml::EmlWriter;
 pub use maildir::MaildirWriter;
 pub use mbox::MboxWriter;
+pub use html::HtmlWriter;
+pub use table::{CsvWriter, JsonWriter};
 
 use std::path::{Path, PathBuf};
 
@@ -25,10 +31,16 @@ pub enum Format {
     Mbox,
     /// Maildir++ (Dovecot, Courier, mutt…) : un répertoire par dossier.
     Maildir,
+    /// Archive HTML consultable dans un navigateur (avec les `.eml` d'origine).
+    Html,
+    /// Liste des messages pour un tableur (une ligne par message).
+    Csv,
+    /// Liste des messages en JSON (autres programmes).
+    Json,
 }
 
 impl Format {
-    pub const ALL: [Format; 3] = [Format::Eml, Format::Mbox, Format::Maildir];
+    pub const ALL: [Format; 6] = [Format::Eml, Format::Mbox, Format::Maildir, Format::Html, Format::Csv, Format::Json];
 
     /// Clé de langue du nom.
     pub fn key(self) -> &'static str {
@@ -36,6 +48,9 @@ impl Format {
             Format::Eml => "format.eml",
             Format::Mbox => "format.mbox",
             Format::Maildir => "format.maildir",
+            Format::Html => "format.html",
+            Format::Csv => "format.csv",
+            Format::Json => "format.json",
         }
     }
 
@@ -44,6 +59,9 @@ impl Format {
             Format::Eml => Box::new(EmlWriter::new(root)),
             Format::Mbox => Box::new(MboxWriter::new(root)),
             Format::Maildir => Box::new(MaildirWriter::new(root)),
+            Format::Html => Box::new(HtmlWriter::new(root)),
+            Format::Csv => Box::new(CsvWriter::new(root)),
+            Format::Json => Box::new(JsonWriter::new(root)),
         }
     }
 }
