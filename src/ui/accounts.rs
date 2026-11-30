@@ -84,73 +84,104 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     });
 }
 
-/// Outlook classique sur cet ordinateur : fichiers OST/PST et adresses des profils,
-/// avec un bouton pour ajouter une adresse comme compte IMAP.
+/// Programmes de messagerie de cet ordinateur (Outlook classique, nouvel Outlook,
+/// Thunderbird) : une carte par programme (symbole, nom, nombre de profils) ; un clic
+/// l'ouvre et montre les adresses à récupérer, chacune ajoutable comme compte IMAP.
 fn detected_sources(app: &mut App, ui: &mut egui::Ui) {
     let lang = app.lang.clone();
     ui.horizontal(|ui| {
         ui.label(Text::Overline.rich(lang.t("sources.title")).color(tk::TEXT_SECONDARY));
-        super::op_indicator(ui, &mut app.scan_logo);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui_kit::button_enabled(ui, app.detection.is_some(), &lang.t("sources.rescan"), ButtonKind::Quiet).clicked() {
                 app.rescan_sources();
             }
         });
     });
+    // Recherche en cours : animation bien visible (le registre et les dossiers peuvent
+    // prendre quelques secondes), puis statut final gardé un instant (charte, animations).
+    let now = ui.input(|i| i.time);
     let Some(det) = app.detection.clone() else {
-        ui.label(Text::Caption.rich(lang.t("sources.scanning")).color(tk::TEXT_MUTED));
+        ui_kit::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                rusty_ui::rusty_logo::ui::logo(ui, &mut app.scan_logo, 40.0);
+                ui.vertical(|ui| {
+                    ui.label(Text::BodyStrong.rich(lang.t("sources.scanning")).color(tk::TEXT_PRIMARY));
+                    ui.label(Text::Caption.rich(lang.t("sources.scanning_text")).color(tk::TEXT_SECONDARY));
+                });
+            });
+        });
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         return;
     };
-    if det.files.is_empty() && det.profiles.is_empty() {
+    if app.scan_logo.showing(now) {
+        ui.horizontal(|ui| {
+            rusty_ui::rusty_logo::ui::logo(ui, &mut app.scan_logo, 20.0);
+            ui.label(Text::Caption.rich(lang.t("sources.scan_done")).color(tk::TEXT_SECONDARY));
+        });
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+    }
+    if det.apps.is_empty() {
         ui_kit::banner(ui, Tone::Info, &lang.t("sources.none"), Some(&lang.t("sources.none_text")));
         return;
     }
     let mut add: Option<String> = None;
-    ui_kit::card(ui, |ui| {
-        if !det.files.is_empty() {
-            ui.label(Text::Caption.rich(lang.t("sources.files_text")).color(tk::TEXT_SECONDARY));
-            for f in &det.files {
-                let name = f.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                let kind = match f.kind {
-                    Kind::Ost => lang.t("sources.kind_ost"),
-                    Kind::Pst => lang.t("sources.kind_pst"),
-                };
-                let date = f
-                    .modified
-                    .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
-                    .map(|d| d.format("%Y-%m-%d").to_string())
-                    .unwrap_or_else(|| "?".into());
-                let who = f.address.clone().unwrap_or_else(|| lang.t("sources.no_address"));
+    for acc in &det.apps {
+        let id = ui.make_persistent_id(("mail_app", acc.app.key()));
+        ui_kit::card(ui, |ui| {
+            let ctx = ui.ctx().clone();
+            let state = egui::collapsing_header::CollapsingState::load_with_default_open(&ctx, id, false);
+            let mut clicked = false;
+            let header = state.show_header(ui, |ui| {
+                ui.label(ui_kit::icons::rich(app_icon(acc.app), 22.0).color(tk::TEXT_PRIMARY));
                 ui.vertical(|ui| {
-                    ui.label(Text::BodyStrong.rich(&who).color(tk::TEXT_PRIMARY));
-                    ui.label(Text::Caption.rich(format!("{name} · {kind}")).color(tk::TEXT_SECONDARY));
-                    let detail = lang.tf("sources.size_date", &[("size", &sources::human_size(f.size)), ("date", &date)]);
-                    ui.label(Text::Caption.rich(detail).color(tk::TEXT_MUTED));
+                    ui.label(Text::BodyStrong.rich(lang.t(acc.app.key())).color(tk::TEXT_PRIMARY));
+                    let counts = format!(
+                        "{} · {}",
+                        lang.tf("sources.app_profiles", &[("count", &acc.profiles.len().to_string())]),
+                        lang.tf("sources.app_addresses", &[("count", &acc.address_count().to_string())])
+                    );
+                    ui.label(Text::Caption.rich(counts).color(tk::TEXT_SECONDARY));
                 });
+                // Toute la ligne d'en-tête (symbole, nom, nombres) ouvre / ferme la carte.
+                let r = ui.interact(ui.min_rect(), id.with("toggle"), egui::Sense::click());
+                clicked = r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
+            });
+            header.body(|ui| {
+                if acc.address_count() == 0 {
+                    ui.label(Text::Caption.rich(lang.t("sources.no_readable")).color(tk::TEXT_MUTED));
+                }
+                for prof in &acc.profiles {
+                    if !prof.name.is_empty() {
+                        ui.label(Text::Label.rich(lang.tf("sources.profile", &[("name", &prof.name)])).color(tk::TEXT_SECONDARY));
+                    }
+                    for addr in &prof.addresses {
+                        let known = app.accounts.iter().any(|a| a.saved.server.user.eq_ignore_ascii_case(addr));
+                        ui.horizontal(|ui| {
+                            ui.label(Text::Body.rich(addr).color(tk::TEXT_PRIMARY));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if known {
+                                    ui.label(Text::Caption.rich(lang.t("sources.already")).color(tk::SUCCESS));
+                                } else if ui_kit::button(ui, &lang.t("sources.add"), ButtonKind::Secondary).clicked() {
+                                    add = Some(addr.clone());
+                                }
+                            });
+                        });
+                    }
+                }
+                // Outlook classique : ses fichiers de données locaux.
+                if acc.app == crate::mail_apps::MailApp::OutlookClassic && !det.files.is_empty() {
+                    ui_kit::row_separator(ui);
+                    local_files(ui, &lang, &det);
+                }
+            });
+            // Bascule appliquée après le dessin (prise en compte à l'image suivante).
+            if clicked {
+                let mut st = egui::collapsing_header::CollapsingState::load_with_default_open(&ctx, id, false);
+                st.set_open(!st.is_open());
+                st.store(&ctx);
             }
-            if det.files.iter().any(|f| f.kind == Kind::Pst) {
-                ui.label(Text::Caption.rich(lang.t("sources.pst_help")).color(tk::TEXT_MUTED));
-            }
-        }
-        let addresses = det.addresses();
-        if !addresses.is_empty() {
-            ui_kit::row_separator(ui);
-            ui.label(Text::Label.rich(lang.t("sources.profiles")).color(tk::TEXT_SECONDARY));
-            for addr in addresses {
-                let known = app.accounts.iter().any(|a| a.saved.server.user.eq_ignore_ascii_case(&addr));
-                ui.horizontal(|ui| {
-                    ui.label(Text::Body.rich(&addr).color(tk::TEXT_PRIMARY));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if known {
-                            ui.label(Text::Caption.rich(lang.t("sources.already")).color(tk::SUCCESS));
-                        } else if ui_kit::button(ui, &lang.t("sources.add"), ButtonKind::Secondary).clicked() {
-                            add = Some(addr.clone());
-                        }
-                    });
-                });
-            }
-        }
-    });
+        });
+    }
     if let Some(addr) = add {
         // Pré-remplit le formulaire d'ajout (fournisseur deviné d'après le domaine).
         let preset = super::preset_for_address(&addr);
@@ -158,5 +189,38 @@ fn detected_sources(app: &mut App, ui: &mut egui::Ui) {
         app.form.host = PRESETS[preset].1.to_string();
         app.form.label = addr.clone();
         app.form.user = addr;
+    }
+}
+
+/// Fichiers OST / PST d'Outlook classique trouvés sur le disque.
+fn local_files(ui: &mut egui::Ui, lang: &crate::lang::Lang, det: &sources::Detection) {
+    ui.label(Text::Caption.rich(lang.t("sources.files_text")).color(tk::TEXT_SECONDARY));
+    for f in &det.files {
+        let name = f.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let kind = match f.kind {
+            Kind::Ost => lang.t("sources.kind_ost"),
+            Kind::Pst => lang.t("sources.kind_pst"),
+        };
+        let date = f.modified.and_then(|t| chrono::DateTime::from_timestamp(t, 0)).map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_else(|| "?".into());
+        let who = f.address.clone().unwrap_or_else(|| lang.t("sources.no_address"));
+        ui.vertical(|ui| {
+            ui.label(Text::BodyStrong.rich(&who).color(tk::TEXT_PRIMARY));
+            ui.label(Text::Caption.rich(format!("{name} · {kind}")).color(tk::TEXT_SECONDARY));
+            let detail = lang.tf("sources.size_date", &[("size", &sources::human_size(f.size)), ("date", &date)]);
+            ui.label(Text::Caption.rich(detail).color(tk::TEXT_MUTED));
+        });
+    }
+    if det.files.iter().any(|f| f.kind == Kind::Pst) {
+        ui.label(Text::Caption.rich(lang.t("sources.pst_help")).color(tk::TEXT_MUTED));
+    }
+}
+
+/// Symbole d'un programme de messagerie (jeu Phosphor de la charte).
+fn app_icon(app: crate::mail_apps::MailApp) -> &'static str {
+    use crate::mail_apps::MailApp;
+    use ui_kit::icons::phosphor as ph;
+    match app {
+        MailApp::OutlookClassic | MailApp::NewOutlook => ph::MICROSOFT_OUTLOOK_LOGO,
+        MailApp::Thunderbird => ph::BIRD,
     }
 }

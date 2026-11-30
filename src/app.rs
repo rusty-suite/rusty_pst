@@ -307,8 +307,12 @@ impl App {
     /// l'interface ne doit pas attendre `reg.exe`.
     pub fn rescan_sources(&mut self) {
         let (tx, rx) = mpsc::channel();
+        let files_label = self.lang.t("sources.loose_files");
         std::thread::spawn(move || {
-            let _ = tx.send(sources::detect());
+            // Outlook classique, puis les autres programmes de messagerie (nouvel Outlook, Thunderbird).
+            let mut d = sources::detect();
+            d.apps = crate::mail_apps::detect(&d, &files_label);
+            let _ = tx.send(d);
         });
         self.detection = None;
         self.detect_rx = Some(rx);

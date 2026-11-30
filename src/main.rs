@@ -14,6 +14,7 @@ mod imap;
 mod job;
 mod lang;
 mod local;
+mod mail_apps;
 mod naming;
 mod sources;
 mod ui;
