@@ -35,6 +35,9 @@ pub fn user_agent() -> String {
 pub struct SavedAccount {
     pub label: String,
     pub server: Server,
+    /// Compte Microsoft lu par Microsoft Graph (connexion Microsoft, pas d'IMAP).
+    #[serde(default)]
+    pub microsoft: bool,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -47,6 +50,9 @@ pub struct Settings {
     pub format: Format,
     #[serde(default)]
     pub destination: String,
+    /// Identifiant de l'application enregistrée chez Microsoft (public, ce n'est pas un secret).
+    #[serde(default)]
+    pub ms_client_id: String,
 }
 
 fn default_format() -> Format {
@@ -55,7 +61,7 @@ fn default_format() -> Format {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { common: CommonSettings::default(), accounts: vec![], format: default_format(), destination: String::new() }
+        Self { common: CommonSettings::default(), accounts: vec![], format: default_format(), destination: String::new(), ms_client_id: String::new() }
     }
 }
 
@@ -104,11 +110,13 @@ pub struct Account {
     pub error: Option<String>,
     /// Indicateur de connexion (en cours, puis état final 1 s).
     pub logo: Logo,
+    /// Compte Microsoft : jetons de la connexion, en mémoire seulement (jamais enregistrés).
+    pub ms_token: Option<crate::graph::Token>,
 }
 
 impl Account {
     pub fn new(saved: SavedAccount) -> Self {
-        Self { saved, password: Zeroizing::new(String::new()), include: true, out_name: String::new(), folders: None, checked: vec![], loading: None, local: None, local_loading: None, error: None, logo: new_op_logo() }
+        Self { saved, password: Zeroizing::new(String::new()), include: true, out_name: String::new(), folders: None, checked: vec![], loading: None, local: None, local_loading: None, error: None, logo: new_op_logo(), ms_token: None }
     }
 
     /// Compte alimenté par un fichier PST/OST : le nom du fichier sert de libellé et
@@ -116,7 +124,7 @@ impl Account {
     pub fn new_local(path: PathBuf) -> Self {
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let user = sources::address_from_file_name(&name).unwrap_or_default();
-        let saved = SavedAccount { label: name, server: Server { host: String::new(), port: 0, user } };
+        let saved = SavedAccount { label: name, server: Server { host: String::new(), port: 0, user }, microsoft: false };
         let mut acc = Self::new(saved);
         acc.local = Some(LocalFile { path, use_copy: true, copy: None, cancel: Arc::new(AtomicBool::new(false)), unreadable: 0 });
         acc
@@ -134,7 +142,7 @@ impl Account {
 
     /// Dossiers lus et mot de passe disponible : la boîte peut être exportée.
     pub fn is_ready(&self) -> bool {
-        self.folders.is_some() && (self.local.is_some() || !self.password.is_empty())
+        self.folders.is_some() && (self.local.is_some() || !self.password.is_empty() || self.ms_token.is_some())
     }
 
     pub fn selected_folders(&self) -> Vec<Folder> {
@@ -195,7 +203,26 @@ pub struct MailboxSummary {
     pub errors: usize,
 }
 
+/// Connexion Microsoft en cours : code à afficher, puis résultat (adresse et jetons).
+pub struct MsLogin {
+    pub code: Option<crate::graph::DeviceCode>,
+    code_rx: Receiver<crate::graph::DeviceCode>,
+    done_rx: Receiver<Result<(String, crate::graph::Token), crate::graph::Error>>,
+    stop: Arc<AtomicBool>,
+}
+
+/// Erreur Graph présentée comme une erreur de connexion de compte (même affichage).
+fn graph_to_imap(e: crate::graph::Error) -> crate::imap::Error {
+    match e {
+        crate::graph::Error::Network(d) => crate::imap::Error::Connect(d),
+        crate::graph::Error::Refused(d) => crate::imap::Error::Login(d),
+        other => crate::imap::Error::Protocol(other.key().1),
+    }
+}
+
 pub struct App {
+    /// Connexion Microsoft en cours (fenêtre du code).
+    pub ms_login: Option<MsLogin>,
     pub lang: Lang,
     pub work_dir: PathBuf,
     pub settings: Settings,
@@ -286,6 +313,7 @@ impl App {
             section: Section::Accounts,
             detection: None,
             detect_rx: None,
+            ms_login: None,
             accounts,
             step: Step::Mailboxes,
             sync_confirmed: false,
@@ -346,12 +374,22 @@ impl App {
 
     /// Connexion et lecture des dossiers d'un compte (fil séparé).
     pub fn load_folders(&mut self, idx: usize, now: f64) {
+        let client_id = self.settings.ms_client_id.clone();
         let Some(acc) = self.accounts.get_mut(idx) else { return };
-        let (server, password) = (acc.saved.server.clone(), acc.password.clone()); // copie effacée à la fin du fil
         let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(job::list_folders(&server, &password));
-        });
+        if acc.saved.microsoft {
+            // Compte Microsoft : dossiers lus par Microsoft Graph avec le jeton de la connexion.
+            let Some(token) = acc.ms_token.clone() else { return };
+            std::thread::spawn(move || {
+                let r = crate::graph::Session::new(&client_id, token).folders().map_err(graph_to_imap);
+                let _ = tx.send(r);
+            });
+        } else {
+            let (server, password) = (acc.saved.server.clone(), acc.password.clone()); // copie effacée à la fin du fil
+            std::thread::spawn(move || {
+                let _ = tx.send(job::list_folders(&server, &password));
+            });
+        }
         acc.loading = Some(rx);
         acc.error = None;
         acc.logo.start(now);
@@ -415,9 +453,10 @@ impl App {
             .zip(naming::unique_names(&names))
             .map(|(a, dir_name)| JobAccount {
                 label: a.saved.label.clone(),
-                source: match &a.local {
-                    Some(l) => Source::File { path: l.path.clone(), use_copy: l.use_copy, copy: l.copy.clone() },
-                    None => Source::Imap { server: a.saved.server.clone(), password: a.password.clone() },
+                source: match (&a.local, &a.ms_token) {
+                    (Some(l), _) => Source::File { path: l.path.clone(), use_copy: l.use_copy, copy: l.copy.clone() },
+                    (None, Some(t)) if a.saved.microsoft => Source::Graph { client_id: self.settings.ms_client_id.clone(), token: t.clone() },
+                    _ => Source::Imap { server: a.saved.server.clone(), password: a.password.clone() },
                 },
                 dir_name,
                 folders: a.selected_folders(),
@@ -447,6 +486,71 @@ impl App {
         self.save_settings();
     }
 
+    /// Démarre la connexion Microsoft : demande d'un code, puis attente de l'approbation
+    /// dans le navigateur (fil séparé). Le compte est ajouté dès que la connexion aboutit.
+    pub fn start_ms_login(&mut self) {
+        let client_id = self.settings.ms_client_id.trim().to_string();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (code_tx, code_rx) = mpsc::channel();
+        let (done_tx, done_rx) = mpsc::channel();
+        let stop_thread = stop.clone();
+        std::thread::spawn(move || {
+            let code = match crate::graph::start_login(&client_id) {
+                Ok(c) => c,
+                Err(e) => {
+                    let _ = done_tx.send(Err(e));
+                    return;
+                }
+            };
+            let _ = code_tx.send(code.clone());
+            let r = crate::graph::wait_login(&client_id, &code, &stop_thread).and_then(|token| {
+                let mut s = crate::graph::Session::new(&client_id, token);
+                let address = s.address()?;
+                Ok((address, s.token().clone()))
+            });
+            let _ = done_tx.send(r);
+        });
+        self.ms_login = Some(MsLogin { code: None, code_rx, done_rx, stop });
+    }
+
+    /// Ferme la fenêtre de connexion (l'attente en arrière-plan s'arrête).
+    pub fn cancel_ms_login(&mut self) {
+        if let Some(l) = self.ms_login.take() {
+            l.stop.store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn poll_ms_login(&mut self) {
+        let Some(l) = self.ms_login.as_mut() else { return };
+        if let Ok(c) = l.code_rx.try_recv() {
+            l.code = Some(c);
+        }
+        let Ok(result) = l.done_rx.try_recv() else { return };
+        self.ms_login = None;
+        match result {
+            Ok((address, token)) => {
+                // Même adresse déjà présente (reconnexion) : le jeton remplace l'ancien.
+                match self.accounts.iter_mut().find(|a| a.saved.microsoft && a.saved.server.user.eq_ignore_ascii_case(&address)) {
+                    Some(a) => a.ms_token = Some(token),
+                    None => {
+                        let saved = SavedAccount { label: address.clone(), server: Server { host: "graph.microsoft.com".into(), port: 443, user: address.clone() }, microsoft: true };
+                        let mut acc = Account::new(saved);
+                        acc.ms_token = Some(token);
+                        self.accounts.push(acc);
+                        self.save_settings();
+                    }
+                }
+                self.toasts.push(Tone::Success, self.lang.t("ms.connected"), address);
+            }
+            Err(e) => {
+                let (key, detail) = e.key();
+                if !matches!(e, crate::graph::Error::Declined) {
+                    self.toasts.push(Tone::Error, self.lang.t(key), detail);
+                }
+            }
+        }
+    }
+
     pub fn cancel_export(&self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
@@ -458,6 +562,7 @@ impl App {
     }
 
     fn poll_work(&mut self, now: f64) {
+        self.poll_ms_login();
         if let Some(d) = self.detect_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.detect_rx = None;
             // Outlook classique avec données locales : on commence par le rappel de synchronisation.
@@ -777,6 +882,7 @@ impl eframe::App for App {
         });
 
         self.kit_windows(ctx);
+        crate::ui::microsoft::login_window(self, ctx);
         self.toasts.show(ctx);
         self.zones.end_frame(ctx);
         if self.exporting() || self.update_rx.is_some() || self.detect_rx.is_some() || self.outlook_rx.is_some() || self.accounts.iter().any(|a| a.loading.is_some() || a.local_loading.is_some()) {
@@ -793,6 +899,7 @@ mod tests {
         let mut a = Account::new(SavedAccount {
             label: "Perso".into(),
             server: Server { host: "imap.example.org".into(), port: 993, user: user.into() },
+            microsoft: false,
         });
         a.password = Zeroizing::new(password.to_string());
         a

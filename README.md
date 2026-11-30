@@ -9,6 +9,12 @@ which accounts and folders to save. Part of the **Rusty Suite**.
 
 - **IMAP accounts** (Gmail, Infomaniak, Swisscom, iCloud, Yahoo, GMX… or any server):
   add as many as needed, include or leave out each one, tick the folders to save.
+- **Microsoft accounts** (new Outlook, Outlook.com, Microsoft 365): sign in with Microsoft
+  (OAuth device code), read through Microsoft Graph, no IMAP and no password in the
+  program. One-time setup: see *Microsoft account* below.
+- **Classic Outlook data files** (OST, PST) read directly, without IMAP.
+- **Mail programs detected** on the computer (classic Outlook, new Outlook, Thunderbird)
+  with their profiles and addresses, ready to be added.
 - **Full folder tree**: the hierarchy of the mailbox is reproduced, at any depth.
 - **Formats**: EML (one file per message), MBOX (one file per folder, mboxrd, read by
   Thunderbird and Apple Mail), Maildir++ (Dovecot, Courier, mutt).
@@ -20,11 +26,27 @@ which accounts and folders to save. Part of the **Rusty Suite**.
 
 ## Not available yet
 
-- Writing **PST** files (Outlook's format, with optional password) and reading accounts
-  directly from **Outlook**: planned. Until then, an MBOX or EML export can be imported
-  into Outlook with a free converter, and Outlook accounts can be exported through IMAP.
-- Microsoft accounts (Outlook.com, Microsoft 365) mostly refuse IMAP passwords and
-  require modern sign-in (OAuth), which is not supported yet.
+- Writing **PST** files (Outlook's format, with optional password): planned. Until then,
+  an MBOX or EML export can be imported into Outlook with a free converter.
+
+## Microsoft account (new Outlook)
+
+Microsoft requires every program that reads e-mails to be registered. The registration is
+free and done once; its *application ID* is public (it is not a password).
+
+1. Open https://entra.microsoft.com (sign in with your Microsoft account), then
+   **Applications > App registrations > New registration**.
+2. Name: `Rusty PST`. Supported account types: **Accounts in any organizational directory
+   and personal Microsoft accounts**. Redirect URI: none. Click **Register**.
+3. **Authentication**: set **Allow public client flows** to **Yes**, then **Save**.
+4. **API permissions > Add a permission > Microsoft Graph > Delegated permissions**: tick
+   **Mail.Read** (User.Read is already there), then **Add permissions**.
+5. Copy the **Application (client) ID** from the **Overview** page and paste it into
+   Rusty PST (Accounts page, *Microsoft account*).
+
+In a company (Microsoft 365), an administrator may have to approve the application once.
+Access is read-only (`Mail.Read`): nothing is changed in the mailbox. The sign-in is kept
+in memory only, never on disk.
 
 ## Licence
 
@@ -38,10 +60,33 @@ Exportez proprement une ou plusieurs boîtes mail, **sous-dossiers compris**, en
 choisissant les comptes et les dossiers à sauvegarder.
 
 - Comptes IMAP (Gmail, Infomaniak, Swisscom, iCloud, Yahoo, GMX… ou tout serveur).
+- **Comptes Microsoft** (nouvel Outlook, Outlook.com, Microsoft 365) : connexion Microsoft,
+  lecture par Microsoft Graph, sans IMAP ni mot de passe (réglage unique ci-dessous).
+- **Fichiers d'Outlook classique** (OST, PST) lus directement, sans IMAP.
+- **Programmes de messagerie détectés** (Outlook classique, nouvel Outlook, Thunderbird).
 - Arborescence complète reproduite, à toute profondeur.
 - Formats EML, MBOX (mboxrd), Maildir++.
 - TLS uniquement, lecture seule, **mots de passe jamais enregistrés**.
 - 7 langues, interface Rusty Suite, mise à jour vérifiée, **portable**.
 
-Pas encore disponible : écriture PST (avec mot de passe facultatif), lecture directe des
-comptes Outlook, connexion moderne Microsoft (OAuth).
+Pas encore disponible : écriture PST (avec mot de passe facultatif).
+
+## Compte Microsoft (nouvel Outlook)
+
+Microsoft exige que chaque programme qui lit des e-mails soit enregistré. L'enregistrement
+est gratuit et se fait une fois ; son *identifiant d'application* est public (ce n'est pas
+un mot de passe).
+
+1. Ouvrez https://entra.microsoft.com (connexion avec votre compte Microsoft), puis
+   **Applications > Inscriptions d'applications > Nouvelle inscription**.
+2. Nom : `Rusty PST`. Types de comptes : **Comptes dans un annuaire organisationnel et
+   comptes Microsoft personnels**. URI de redirection : aucune. Cliquez sur **Inscrire**.
+3. **Authentification** : mettez **Autoriser les flux clients publics** sur **Oui**, puis
+   **Enregistrer**.
+4. **Autorisations d'API > Ajouter une autorisation > Microsoft Graph > Autorisations
+   déléguées** : cochez **Mail.Read** (User.Read est déjà présent), puis **Ajouter**.
+5. Copiez l'**ID d'application (client)** de la page **Vue d'ensemble** et collez-le dans
+   Rusty PST (page Comptes, *Compte Microsoft*).
+
+En entreprise (Microsoft 365), un administrateur peut devoir approuver l'application une
+fois. L'accès est en lecture seule (`Mail.Read`) ; la connexion n'est gardée qu'en mémoire.

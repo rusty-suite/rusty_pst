@@ -13,6 +13,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
 
     let lang = app.lang.clone();
     detected_sources(app, ui);
+    super::microsoft::section(app, ui);
     let mut remove = None;
     for (i, acc) in app.accounts.iter_mut().enumerate() {
         ui_kit::card(ui, |ui| {
@@ -76,6 +77,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             let saved = SavedAccount {
                 label,
                 server: Server { host: app.form.host.trim().to_string(), port: port.unwrap_or(993), user: app.form.user.trim().to_string() },
+                microsoft: false,
             };
             app.accounts.push(Account::new(saved));
             app.form = crate::app::NewAccount::default();
