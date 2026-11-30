@@ -8,6 +8,16 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.7.0] - 2026-11-30
+
+### Ajouté
+- Nouveaux formats d'export : archive HTML consultable dans un navigateur (dossiers, pages des messages, pièces jointes, .eml d'origine ; scripts et images distantes bloqués), liste CSV pour tableur (une ligne par message) et liste JSON.
+- Comptes POP3 (TLS, port 995) pour les fournisseurs sans IMAP : boîte de réception, rien n'est supprimé du serveur.
+- Nouvel Outlook sans connexion : guide intégré (export PST d'Outlook.com, ou fichier OST d'Outlook classique) avec bouton d'ouverture du PST téléchargé.
+
+### Modifié
+- La connexion Microsoft devient une option avancée (enregistrement d'application nécessaire), repliée par défaut.
+
 ## [0.6.0] - 2026-11-30
 
 ### Ajouté

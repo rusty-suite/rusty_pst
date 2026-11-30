@@ -54,7 +54,7 @@ impl Error {
     }
 }
 
-type Stream = rustls::StreamOwned<rustls::ClientConnection, TcpStream>;
+pub(crate) type Stream = rustls::StreamOwned<rustls::ClientConnection, TcpStream>;
 
 /// Session IMAP ouverte.
 pub struct Session {
@@ -70,6 +70,14 @@ pub fn connect(server: &Server, password: &str) -> Result<Session, Error> {
 
 /// Connexion TLS et accueil du serveur, sans authentification.
 fn open(server: &Server) -> Result<imap::Client<Stream>, Error> {
+    let stream = tls_connect(server)?;
+    let mut client = imap::Client::new(stream);
+    client.read_greeting().map_err(|e| Error::Protocol(e.to_string()))?;
+    Ok(client)
+}
+
+/// Connexion TCP + TLS vérifiée (autorités racines de Mozilla), partagée avec POP3.
+pub(crate) fn tls_connect(server: &Server) -> Result<Stream, Error> {
     let addr = (server.host.as_str(), server.port)
         .to_socket_addrs()
         .map_err(|e| Error::Connect(e.to_string()))?
@@ -89,10 +97,7 @@ fn open(server: &Server) -> Result<imap::Client<Stream>, Error> {
     while stream.conn.is_handshaking() {
         stream.conn.complete_io(&mut stream.sock).map_err(|e| Error::Tls(e.to_string()))?;
     }
-
-    let mut client = imap::Client::new(stream);
-    client.read_greeting().map_err(|e| Error::Protocol(e.to_string()))?;
-    Ok(client)
+    Ok(stream)
 }
 
 impl Session {

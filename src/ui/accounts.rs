@@ -58,6 +58,18 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 app.form.label = name.to_string();
             }
         }
+        // Protocole : IMAP (dossiers) ou POP3 (boîte de réception seule).
+        let protocols = [lang.t("accounts.imap"), lang.t("accounts.pop3")];
+        let mut proto = app.form.pop3 as usize;
+        ui_kit::setting_row(ui, &lang.t("accounts.protocol"), Some(&lang.t(if app.form.pop3 { "accounts.pop3_help" } else { "accounts.imap_help" })), |ui| {
+            if ui_kit::select(ui, "protocol", &mut proto, &protocols) {
+                app.form.pop3 = proto == 1;
+                // Port habituel du protocole, s'il n'a pas été changé à la main.
+                if app.form.port == "993" || app.form.port == "995" || app.form.port.is_empty() {
+                    app.form.port = if app.form.pop3 { crate::pop3::PORT.to_string() } else { "993".into() };
+                }
+            }
+        });
         TextField { label: Some(&lang.t("accounts.label")), hint: Some(&lang.t("accounts.label_hint")), ..Default::default() }
             .show(ui, &mut app.form.label);
         TextField { label: Some(&lang.t("accounts.user")), hint: Some(&lang.t("accounts.user_hint")), ..Default::default() }
@@ -78,6 +90,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 label,
                 server: Server { host: app.form.host.trim().to_string(), port: port.unwrap_or(993), user: app.form.user.trim().to_string() },
                 microsoft: false,
+                pop3: app.form.pop3,
             };
             app.accounts.push(Account::new(saved));
             app.form = crate::app::NewAccount::default();

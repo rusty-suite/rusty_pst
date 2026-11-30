@@ -104,7 +104,7 @@ mod tests {
     use crate::imap::{Folder, Server};
 
     fn account(user: &str, include: bool, folders: usize, password: &str) -> Account {
-        let mut a = Account::new(SavedAccount { label: user.into(), server: Server { host: "h".into(), port: 993, user: user.into() }, microsoft: false });
+        let mut a = Account::new(SavedAccount { label: user.into(), server: Server { host: "h".into(), port: 993, user: user.into() }, microsoft: false, pop3: false });
         a.include = include;
         a.password = password.to_string().into();
         if folders > 0 {

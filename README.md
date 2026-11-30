@@ -9,15 +9,19 @@ which accounts and folders to save. Part of the **Rusty Suite**.
 
 - **IMAP accounts** (Gmail, Infomaniak, Swisscom, iCloud, Yahoo, GMX… or any server):
   add as many as needed, include or leave out each one, tick the folders to save.
-- **Microsoft accounts** (new Outlook, Outlook.com, Microsoft 365): sign in with Microsoft
-  (OAuth device code), read through Microsoft Graph, no IMAP and no password in the
-  program. One-time setup: see *Microsoft account* below.
+- **Microsoft accounts** (advanced option): sign in with Microsoft (OAuth device code),
+  read through Microsoft Graph. Requires an application registration: see below.
 - **Classic Outlook data files** (OST, PST) read directly, without IMAP.
 - **Mail programs detected** on the computer (classic Outlook, new Outlook, Thunderbird)
   with their profiles and addresses, ready to be added.
 - **Full folder tree**: the hierarchy of the mailbox is reproduced, at any depth.
 - **Formats**: EML (one file per message), MBOX (one file per folder, mboxrd, read by
-  Thunderbird and Apple Mail), Maildir++ (Dovecot, Courier, mutt).
+  Thunderbird and Apple Mail), Maildir++ (Dovecot, Courier, mutt), **HTML archive** (opens in
+  any web browser; scripts and remote images blocked), **CSV** list (spreadsheet) and
+  **JSON** list.
+- **POP3 accounts** (TLS) for providers without IMAP: inbox only, nothing deleted.
+- **New Outlook without sign-in**: built-in guide (Outlook.com mailbox export to PST, or the
+  OST file of classic Outlook).
 - **Safe**: TLS only, server certificates checked; read-only (EXAMINE and BODY.PEEK:
   nothing is changed or marked as read); **passwords are never saved**.
 - Large mailboxes: messages are read in batches, memory use stays low; an error in one
@@ -65,7 +69,10 @@ choisissant les comptes et les dossiers à sauvegarder.
 - **Fichiers d'Outlook classique** (OST, PST) lus directement, sans IMAP.
 - **Programmes de messagerie détectés** (Outlook classique, nouvel Outlook, Thunderbird).
 - Arborescence complète reproduite, à toute profondeur.
-- Formats EML, MBOX (mboxrd), Maildir++.
+- Formats EML, MBOX (mboxrd), Maildir++, **archive HTML** (navigateur), listes **CSV** et
+  **JSON**.
+- **Comptes POP3** (boîte de réception seule) pour les fournisseurs sans IMAP.
+- **Nouvel Outlook sans connexion** : guide intégré (export PST d'Outlook.com, ou fichier OST).
 - TLS uniquement, lecture seule, **mots de passe jamais enregistrés**.
 - 7 langues, interface Rusty Suite, mise à jour vérifiée, **portable**.
 

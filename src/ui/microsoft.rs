@@ -1,29 +1,57 @@
-//! Comptes Microsoft (nouvel Outlook, Outlook.com, Microsoft 365) : réglage de
-//! l'identifiant d'application, bouton de connexion et fenêtre du code à saisir.
+//! Nouvel Outlook (Outlook.com, Microsoft 365) : guide sans connexion (fichier PST exporté
+//! par Microsoft, ou Outlook classique), et en option avancée la connexion Microsoft
+//! (identifiant d'application, fenêtre du code à saisir).
 
 use crate::app::{App, REPOSITORY};
 use rusty_ui::{self as ui_kit, tokens as tk, ButtonKind, Text, TextField, Tone};
 
-/// Carte « Compte Microsoft » de la page Comptes.
+/// Page d'export de la boîte d'Outlook.com (Paramètres > Général > Confidentialité et données).
+const OUTLOOK_EXPORT_PAGE: &str = "https://outlook.live.com/mail/0/options/general/privacy";
+
+/// Nouvel Outlook : guide sans connexion (fichier PST fourni par Microsoft, ou Outlook
+/// classique), puis connexion Microsoft en option avancée.
 pub fn section(app: &mut App, ui: &mut egui::Ui) {
     let lang = app.lang.clone();
     ui.label(Text::Overline.rich(lang.t("ms.title")).color(tk::TEXT_SECONDARY));
     ui_kit::card(ui, |ui| {
-        // Texte seul sur sa ligne : il revient à la ligne dans la largeur de la carte.
+        ui.label(Text::BodyStrong.rich(lang.t("newol.title")).color(tk::TEXT_PRIMARY));
+        ui.label(Text::Body.rich(lang.t("newol.intro")).color(tk::TEXT_SECONDARY));
+        ui.add_space(tk::SPACE_2);
+        // Voie 1 : export de la boîte par Outlook.com (fichier PST).
+        ui.label(Text::Label.rich(lang.t("newol.way1")).color(tk::TEXT_PRIMARY));
+        for k in ["newol.way1_1", "newol.way1_2", "newol.way1_3"] {
+            ui.label(Text::Caption.rich(lang.t(k)).color(tk::TEXT_SECONDARY));
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui_kit::button_icon(ui, ui_kit::icons::GLOBE, &lang.t("newol.open_export"), ButtonKind::Secondary).clicked() {
+                ui_kit::open_path(OUTLOOK_EXPORT_PAGE);
+            }
+            if ui_kit::button_icon(ui, ui_kit::icons::FILE, &lang.t("newol.open_pst"), ButtonKind::Primary).clicked() {
+                if let Some(path) = rfd::FileDialog::new().add_filter("Outlook", &["pst", "ost"]).pick_file() {
+                    app.add_local_file(path);
+                    app.section = crate::app::Section::Export;
+                }
+            }
+        });
+        ui_kit::row_separator(ui);
+        // Voie 2 : Outlook classique (fichier OST lu directement).
+        ui.label(Text::Label.rich(lang.t("newol.way2")).color(tk::TEXT_PRIMARY));
+        ui.label(Text::Caption.rich(lang.t("newol.way2_text")).color(tk::TEXT_SECONDARY));
+    });
+    // Option avancée : connexion Microsoft (enregistrement d'application nécessaire).
+    egui::CollapsingHeader::new(Text::Label.rich(lang.t("ms.advanced"))).id_salt("ms_advanced").show(ui, |ui| advanced(app, ui));
+}
+
+fn advanced(app: &mut App, ui: &mut egui::Ui) {
+    let lang = app.lang.clone();
+    ui_kit::card(ui, |ui| {
         ui.label(Text::Body.rich(lang.t("ms.intro")).color(tk::TEXT_SECONDARY));
         let configured = !app.settings.ms_client_id.trim().is_empty();
         if !configured {
             ui_kit::banner(ui, Tone::Info, &lang.t("ms.setup_title"), Some(&lang.t("ms.setup_text")));
         }
         let before = app.settings.ms_client_id.clone();
-        let edit = |ui: &mut egui::Ui, value: &mut String| {
-            TextField { label: Some(&lang.t("ms.client_id")), hint: Some(&lang.t("ms.client_id_hint")), mono: true, ..Default::default() }.show(ui, value);
-        };
-        if configured {
-            egui::CollapsingHeader::new(Text::Caption.rich(lang.t("ms.client_id_change"))).id_salt("ms_client_id").show(ui, |ui| edit(ui, &mut app.settings.ms_client_id));
-        } else {
-            edit(ui, &mut app.settings.ms_client_id);
-        }
+        TextField { label: Some(&lang.t("ms.client_id")), hint: Some(&lang.t("ms.client_id_hint")), mono: true, ..Default::default() }.show(ui, &mut app.settings.ms_client_id);
         if app.settings.ms_client_id != before {
             app.save_settings();
         }
