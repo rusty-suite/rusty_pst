@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod export_page;
+pub mod microsoft;
 
 /// Indicateur « en cours » de 16 px à côté d'un texte : visible pendant le traitement puis
 /// 1 s avec son point vert ou rouge (charte, 04), au lieu de disparaître à la fin.

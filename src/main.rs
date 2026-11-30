@@ -10,6 +10,7 @@
 
 mod app;
 mod export;
+mod graph;
 mod imap;
 mod job;
 mod lang;

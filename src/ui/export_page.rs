@@ -137,6 +137,7 @@ fn mailboxes_step(app: &mut App, ui: &mut egui::Ui, now: f64) {
     }
 
     let mut load = None;
+    let mut relogin = false;
     let mut local_actions: Vec<LocalAction> = Vec::new();
     let outlook = app.outlook_running;
     for (i, acc) in app.accounts.iter_mut().enumerate() {
@@ -153,7 +154,12 @@ fn mailboxes_step(app: &mut App, ui: &mut egui::Ui, now: f64) {
             if !acc.include {
                 return;
             }
-            if acc.password.is_empty() || acc.folders.is_none() {
+            if acc.saved.microsoft && acc.ms_token.is_none() {
+                ui.label(Text::Caption.rich(lang.t("ms.reconnect_text")).color(tk::TEXT_SECONDARY));
+                if ui_kit::button(ui, &lang.t("ms.connect"), ButtonKind::Secondary).clicked() {
+                    relogin = true;
+                }
+            } else if !acc.saved.microsoft && (acc.password.is_empty() || acc.folders.is_none()) {
                 let hint = if acc.folders.is_some() { lang.t("wizard.password_again") } else { lang.t("accounts.password_hint") };
                 ui_kit::password_field(ui, &mut acc.password, Some(&lang.t("accounts.password")), Some(&hint));
             }
@@ -162,7 +168,8 @@ fn mailboxes_step(app: &mut App, ui: &mut egui::Ui, now: f64) {
                 if acc.folders.is_none() {
                     let busy = acc.loading.is_some();
                     let label = if busy { lang.t("accounts.connecting") } else { lang.t("accounts.connect") };
-                    if ui_kit::button_enabled(ui, !busy && !acc.password.is_empty(), &label, ButtonKind::Secondary).clicked() {
+                    let credentials = !acc.password.is_empty() || acc.ms_token.is_some();
+                    if ui_kit::button_enabled(ui, !busy && credentials, &label, ButtonKind::Secondary).clicked() {
                         load = Some(i);
                     }
                 }
@@ -179,6 +186,9 @@ fn mailboxes_step(app: &mut App, ui: &mut egui::Ui, now: f64) {
     }
     if let Some(i) = load {
         app.load_folders(i, now);
+    }
+    if relogin && app.ms_login.is_none() {
+        app.start_ms_login();
     }
     for action in local_actions {
         match action {
@@ -239,10 +249,8 @@ fn local_card(ui: &mut egui::Ui, lang: &crate::lang::Lang, acc: &mut Account, id
                 if ui_kit::button(ui, &lang.t("export.cancel"), ButtonKind::Destructive).clicked() {
                     local.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
-            } else if acc.folders.is_none() {
-                if ui_kit::button(ui, &lang.t("local.read"), ButtonKind::Secondary).clicked() {
-                    actions.push(LocalAction::Load(idx));
-                }
+            } else if acc.folders.is_none() && ui_kit::button(ui, &lang.t("local.read"), ButtonKind::Secondary).clicked() {
+                actions.push(LocalAction::Load(idx));
             }
             if let Some(folders) = &acc.folders {
                 ui.label(ui_kit::icons::rich(ui_kit::icons::CHECK, 14.0).color(tk::SUCCESS));
@@ -361,7 +369,7 @@ fn destination_step(app: &mut App, ui: &mut egui::Ui) {
             TextField { label: Some(&label), mono: true, ..Default::default() }.show(ui, &mut acc.out_name);
         }
     });
-    if app.accounts.iter().any(|a| a.include && a.local.is_none() && a.password.is_empty()) {
+    if app.accounts.iter().any(|a| a.include && a.local.is_none() && !a.saved.microsoft && a.password.is_empty()) {
         ui_kit::banner(ui, Tone::Warning, &lang.t("wizard.password_again"), Some(&lang.t("wizard.password_again_text")));
     }
 }

@@ -3087,6 +3087,8 @@ dependencies = [
  "rusty_core",
  "rusty_ui",
  "serde",
+ "serde_json",
+ "ureq",
  "webpki-roots 0.26.11",
  "winresource",
  "zeroize",

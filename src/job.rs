@@ -23,6 +23,9 @@ pub fn list_folders(server: &Server, password: &str) -> Result<Vec<Folder>, imap
     folders
 }
 
+/// Signalement d'une erreur pendant l'export : (canal, clé de langue, détail, lieu).
+type Fail<'a> = dyn Fn(&Sender<Event>, &'static str, String, String) + 'a;
+
 /// D'où viennent les messages d'une boîte.
 #[derive(Clone)]
 pub enum Source {
@@ -33,6 +36,8 @@ pub enum Source {
     },
     /// Fichier PST/OST local, lu sans IMAP.
     File { path: PathBuf, use_copy: bool, copy: Option<Arc<access::TempCopy>> },
+    /// Compte Microsoft lu par Microsoft Graph (nouvel Outlook, Outlook.com, Microsoft 365).
+    Graph { client_id: String, token: crate::graph::Token },
 }
 
 /// Un compte à exporter.
@@ -88,6 +93,14 @@ pub fn run(job: Job, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
         let root = job.dest.join(naming::free_dir_name(&job.dest, &acc.dir_name));
         let (server, password) = match &acc.source {
             Source::Imap { server, password } => (server, password),
+            Source::Graph { client_id, token } => {
+                let cancelled = export_graph(acc, client_id, token.clone(), &root, job.format, &tx, &cancel, &mut messages, &fail);
+                done(&tx, messages);
+                if cancelled {
+                    break 'accounts;
+                }
+                continue;
+            }
             Source::File { path, use_copy, copy } => {
                 let cancelled = export_file(acc, path, *use_copy, copy.clone(), &root, job.format, &tx, &cancel, &mut messages, &fail);
                 done(&tx, messages);
@@ -167,6 +180,73 @@ pub fn run(job: Job, tx: Sender<Event>, cancel: Arc<AtomicBool>) {
     let _ = tx.send(Event::Finished { messages, errors, cancelled: cancel.load(Ordering::Relaxed), dest: job.dest });
 }
 
+/// Exporte un compte Microsoft par Microsoft Graph : chaque message est récupéré dans son
+/// format d'origine et écrit tel quel. Renvoie vrai si l'export a été annulé.
+#[allow(clippy::too_many_arguments)]
+fn export_graph(
+    acc: &JobAccount,
+    client_id: &str,
+    token: crate::graph::Token,
+    root: &std::path::Path,
+    format: Format,
+    tx: &Sender<Event>,
+    cancel: &AtomicBool,
+    messages: &mut u64,
+    fail: &Fail<'_>,
+) -> bool {
+    let mut session = crate::graph::Session::new(client_id, token);
+    let mut writer = format.writer(root);
+    for folder in acc.folders.iter().filter(|f| f.selectable) {
+        if cancel.load(Ordering::Relaxed) {
+            return true;
+        }
+        let place = format!("{} / {}", acc.label, folder.path.join(" / "));
+        // `raw` porte l'identifiant Graph du dossier.
+        let list = match session.messages(&folder.raw) {
+            Ok(l) => l,
+            Err(e) => {
+                let (key, detail) = e.key();
+                fail(tx, key, detail, place);
+                continue;
+            }
+        };
+        let _ = tx.send(Event::Folder { account: acc.label.clone(), path: folder.path.clone(), total: list.len() as u32 });
+        if let Err(e) = writer.begin_folder(&folder.path) {
+            fail(tx, "error.write", e.to_string(), place);
+            continue;
+        }
+        let mut done = 0u32;
+        for (id, meta) in &list {
+            if cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            match session.mime(id) {
+                Ok(raw) => {
+                    if let Err(e) = writer.write_message(&raw, meta) {
+                        fail(tx, "error.write", e.to_string(), place.clone());
+                        break;
+                    }
+                    done += 1;
+                }
+                // Un message illisible n'arrête pas le dossier : il est signalé.
+                Err(e) => {
+                    let (key, detail) = e.key();
+                    fail(tx, key, detail, place.clone());
+                }
+            }
+            if done.is_multiple_of(25) {
+                let _ = tx.send(Event::Progress { done });
+            }
+        }
+        let _ = tx.send(Event::Progress { done });
+        *messages += u64::from(done);
+    }
+    if let Err(e) = writer.finish() {
+        fail(tx, "error.write", e.to_string(), acc.label.clone());
+    }
+    cancel.load(Ordering::Relaxed)
+}
+
 /// Exporte un fichier PST/OST (copie temporaire éventuelle comprise). Renvoie vrai si
 /// l'export a été annulé. Le fichier est ouvert dans ce fil : la lecture n'est pas `Send`.
 #[allow(clippy::too_many_arguments)]
@@ -180,7 +260,7 @@ fn export_file(
     tx: &Sender<Event>,
     cancel: &AtomicBool,
     messages: &mut u64,
-    fail: &dyn Fn(&Sender<Event>, &'static str, String, String),
+    fail: &Fail<'_>,
 ) -> bool {
     let label = acc.label.clone();
     // Copie temporaire : supprimée à la fin de cette fonction (dernier détenteur).
