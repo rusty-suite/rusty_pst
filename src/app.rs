@@ -38,6 +38,9 @@ pub struct SavedAccount {
     /// Compte Microsoft lu par Microsoft Graph (connexion Microsoft, pas d'IMAP).
     #[serde(default)]
     pub microsoft: bool,
+    /// Compte POP3 (boîte de réception seule) au lieu d'IMAP.
+    #[serde(default)]
+    pub pop3: bool,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -124,7 +127,7 @@ impl Account {
     pub fn new_local(path: PathBuf) -> Self {
         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let user = sources::address_from_file_name(&name).unwrap_or_default();
-        let saved = SavedAccount { label: name, server: Server { host: String::new(), port: 0, user }, microsoft: false };
+        let saved = SavedAccount { label: name, server: Server { host: String::new(), port: 0, user }, microsoft: false, pop3: false };
         let mut acc = Self::new(saved);
         acc.local = Some(LocalFile { path, use_copy: true, copy: None, cancel: Arc::new(AtomicBool::new(false)), unreadable: 0 });
         acc
@@ -164,6 +167,8 @@ pub struct NewAccount {
     pub user: String,
     /// Index dans `ui::PRESETS` ; par défaut la saisie libre (dernier élément).
     pub preset: usize,
+    /// POP3 au lieu d'IMAP.
+    pub pop3: bool,
 }
 
 impl Default for NewAccount {
@@ -174,6 +179,7 @@ impl Default for NewAccount {
             port: "993".into(),
             user: String::new(),
             preset: crate::ui::PRESETS.len() - 1,
+            pop3: false,
         }
     }
 }
@@ -385,9 +391,9 @@ impl App {
                 let _ = tx.send(r);
             });
         } else {
-            let (server, password) = (acc.saved.server.clone(), acc.password.clone()); // copie effacée à la fin du fil
+            let (server, password, pop3) = (acc.saved.server.clone(), acc.password.clone(), acc.saved.pop3); // copie effacée à la fin du fil
             std::thread::spawn(move || {
-                let _ = tx.send(job::list_folders(&server, &password));
+                let _ = tx.send(if pop3 { job::pop3_folders(&server, &password) } else { job::list_folders(&server, &password) });
             });
         }
         acc.loading = Some(rx);
@@ -456,6 +462,7 @@ impl App {
                 source: match (&a.local, &a.ms_token) {
                     (Some(l), _) => Source::File { path: l.path.clone(), use_copy: l.use_copy, copy: l.copy.clone() },
                     (None, Some(t)) if a.saved.microsoft => Source::Graph { client_id: self.settings.ms_client_id.clone(), token: t.clone() },
+                    _ if a.saved.pop3 => Source::Pop3 { server: a.saved.server.clone(), password: a.password.clone() },
                     _ => Source::Imap { server: a.saved.server.clone(), password: a.password.clone() },
                 },
                 dir_name,
@@ -533,7 +540,7 @@ impl App {
                 match self.accounts.iter_mut().find(|a| a.saved.microsoft && a.saved.server.user.eq_ignore_ascii_case(&address)) {
                     Some(a) => a.ms_token = Some(token),
                     None => {
-                        let saved = SavedAccount { label: address.clone(), server: Server { host: "graph.microsoft.com".into(), port: 443, user: address.clone() }, microsoft: true };
+                        let saved = SavedAccount { label: address.clone(), server: Server { host: "graph.microsoft.com".into(), port: 443, user: address.clone() }, microsoft: true, pop3: false };
                         let mut acc = Account::new(saved);
                         acc.ms_token = Some(token);
                         self.accounts.push(acc);
@@ -900,6 +907,7 @@ mod tests {
             label: "Perso".into(),
             server: Server { host: "imap.example.org".into(), port: 993, user: user.into() },
             microsoft: false,
+            pop3: false,
         });
         a.password = Zeroizing::new(password.to_string());
         a

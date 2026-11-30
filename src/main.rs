@@ -17,6 +17,7 @@ mod lang;
 mod local;
 mod mail_apps;
 mod naming;
+mod pop3;
 mod sources;
 mod ui;
 mod wizard;
