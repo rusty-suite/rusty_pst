@@ -66,6 +66,8 @@ summary = "{messages} message(s) saved, {errors} error(s), in {path}"
 skipped_title = "{count} item(s) not exported"
 
 [format]
+pst = "PST (Outlook, one file per mailbox)"
+pst_help = "Outlook data file: open it in Outlook (File > Open > Outlook Data File) or import it. Folders and subfolders, attachments and inline images are kept. Messages are marked as read and empty folders are not created."
 eml = "EML (one file per message)"
 mbox = "MBOX (one file per folder)"
 maildir = "Maildir"

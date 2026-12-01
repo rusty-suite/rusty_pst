@@ -1,9 +1,9 @@
 [package]
 name = "rusty_pst"
-version = "0.7.2"
+version = "0.8.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "Rusty PST : exporter proprement une boîte mail (IMAP) en EML, MBOX ou Maildir, sous-dossiers compris"
+description = "Rusty PST : sauvegarder proprement une boîte mail en PST (Outlook), EML, MBOX ou Maildir, sous-dossiers compris"
 repository = "https://github.com/rusty-suite/rusty_pst"
 authors = ["rusty-suite"]
 
@@ -34,6 +34,9 @@ encoding_rs = "0.8"
 # Comptes Microsoft (nouvel Outlook) : connexion OAuth et Microsoft Graph sur HTTPS
 ureq = { version = "2", features = ["json"] }
 serde_json = "1"
+# Écriture des fichiers PST (export « PST (Outlook) ») ; renommée car sa bibliothèque porte
+# le même nom (`outlook_pst`) que celle utilisée pour la lecture.
+pst_writer = { package = "outlook-pst-rw", version = "1.2" }
 
 [build-dependencies]
 winresource = "0.1"
@@ -45,8 +48,3 @@ opt-level = 3
 lto = true
 strip = true
 codegen-units = 1
-
-[dev-dependencies]
-# Crée de petits fichiers PST de test (lecture/écriture) ; renommée car sa bibliothèque
-# porte le même nom (`outlook_pst`) que celle utilisée pour la lecture.
-pst_writer = { package = "outlook-pst-rw", version = "1.2" }

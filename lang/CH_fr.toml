@@ -66,6 +66,8 @@ summary = "{messages} message(s) sauvegardé(s), {errors} erreur(s), dans {path}
 skipped_title = "{count} élément(s) non exporté(s)"
 
 [format]
+pst = "PST (Outlook, un fichier par boîte)"
+pst_help = "Fichier de données Outlook : à ouvrir dans Outlook (Fichier > Ouvrir > Fichier de données Outlook) ou à importer. Dossiers et sous-dossiers, pièces jointes et images intégrées sont gardés. Les messages sont marqués comme lus et les dossiers vides ne sont pas créés."
 eml = "EML (un fichier par message)"
 mbox = "MBOX (un fichier par dossier)"
 maildir = "Maildir"
