@@ -8,6 +8,8 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+## [0.8.0] - 2026-12-01
+
 ### Ajouté
 - Sauvegarde au format **PST** (fichier de données Outlook, un par boîte), depuis toutes les sources (IMAP, POP3, compte Microsoft, fichiers OST/PST) : dossiers et sous-dossiers, expéditeur, destinataires À / Cc / Cci, texte et HTML, pièces jointes et images intégrées, date de réception. S'ouvre directement dans Outlook (Fichier > Ouvrir > Fichier de données Outlook).
 

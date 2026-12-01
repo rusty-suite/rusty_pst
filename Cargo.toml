@@ -1,6 +1,6 @@
 [package]
 name = "rusty_pst"
-version = "0.7.2"
+version = "0.8.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Rusty PST : sauvegarder proprement une boîte mail en PST (Outlook), EML, MBOX ou Maildir, sous-dossiers compris"
