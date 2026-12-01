@@ -66,6 +66,8 @@ summary = "{messages} Nachricht(en) gesichert, {errors} Fehler, in {path}"
 skipped_title = "{count} Element(e) nicht exportiert"
 
 [format]
+pst = "PST (Outlook, eine Datei pro Postfach)"
+pst_help = "Outlook-Datendatei: in Outlook öffnen (Datei > Öffnen > Outlook-Datendatei) oder importieren. Ordner und Unterordner, Anhänge und eingebettete Bilder bleiben erhalten. Nachrichten werden als gelesen markiert, leere Ordner werden nicht angelegt."
 eml = "EML (eine Datei pro Nachricht)"
 mbox = "MBOX (eine Datei pro Ordner)"
 maildir = "Maildir"

@@ -1,4 +1,4 @@
-//! Formats d'export des messages : EML, MBOX, Maildir, et formats lisibles hors
+//! Formats d'export des messages : EML, MBOX, Maildir, PST (Outlook), et formats lisibles hors
 //! messagerie : liste CSV (tableur), liste JSON, archive HTML (navigateur).
 //!
 //! Chaque format reçoit les messages bruts (RFC 5322, tels que le serveur les donne) et
@@ -11,12 +11,14 @@ mod eml;
 mod html;
 mod maildir;
 mod mbox;
+mod pst;
 mod summary;
 mod table;
 
 pub use eml::EmlWriter;
 pub use maildir::MaildirWriter;
 pub use mbox::MboxWriter;
+pub use pst::PstWriter;
 pub use html::HtmlWriter;
 pub use table::{CsvWriter, JsonWriter};
 
@@ -31,6 +33,8 @@ pub enum Format {
     Mbox,
     /// Maildir++ (Dovecot, Courier, mutt…) : un répertoire par dossier.
     Maildir,
+    /// Fichier PST d'Outlook (un par boîte), à ouvrir ou importer dans Outlook.
+    Pst,
     /// Archive HTML consultable dans un navigateur (avec les `.eml` d'origine).
     Html,
     /// Liste des messages pour un tableur (une ligne par message).
@@ -40,7 +44,7 @@ pub enum Format {
 }
 
 impl Format {
-    pub const ALL: [Format; 6] = [Format::Eml, Format::Mbox, Format::Maildir, Format::Html, Format::Csv, Format::Json];
+    pub const ALL: [Format; 7] = [Format::Pst, Format::Eml, Format::Mbox, Format::Maildir, Format::Html, Format::Csv, Format::Json];
 
     /// Clé de langue du nom.
     pub fn key(self) -> &'static str {
@@ -48,6 +52,7 @@ impl Format {
             Format::Eml => "format.eml",
             Format::Mbox => "format.mbox",
             Format::Maildir => "format.maildir",
+            Format::Pst => "format.pst",
             Format::Html => "format.html",
             Format::Csv => "format.csv",
             Format::Json => "format.json",
@@ -59,6 +64,7 @@ impl Format {
             Format::Eml => Box::new(EmlWriter::new(root)),
             Format::Mbox => Box::new(MboxWriter::new(root)),
             Format::Maildir => Box::new(MaildirWriter::new(root)),
+            Format::Pst => Box::new(PstWriter::new(root)),
             Format::Html => Box::new(HtmlWriter::new(root)),
             Format::Csv => Box::new(CsvWriter::new(root)),
             Format::Json => Box::new(JsonWriter::new(root)),

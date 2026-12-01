@@ -58,8 +58,9 @@ pub struct Settings {
     pub ms_client_id: String,
 }
 
+/// PST par défaut : le but du programme est une sauvegarde qu'Outlook ouvre directement.
 fn default_format() -> Format {
-    Format::Mbox
+    Format::Pst
 }
 
 impl Default for Settings {
