@@ -64,42 +64,19 @@ impl From<std::io::Error> for AccessError {
     }
 }
 
-/// Vrai si une sortie de `tasklist /FO CSV /NH` contient ce processus (insensible à la casse).
-/// Fonction pure : la commande elle-même n'est lancée que par `outlook_running`.
-pub fn tasklist_has_process(output: &str, name: &str) -> bool {
-    output.lines().any(|l| {
-        l.trim().trim_start_matches('"').split('"').next().is_some_and(|first| first.eq_ignore_ascii_case(name))
-    })
-}
-
-/// Outlook classique est-il en cours d'exécution ? (toujours faux hors Windows)
+/// Outlook classique est-il en cours d'exécution ? (toujours faux hors Windows, où il
+/// n'existe pas). Lu par l'API native via le kit, sans lancer `tasklist`.
 pub fn outlook_running() -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let out = std::process::Command::new("tasklist")
-            .args(["/FI", &format!("IMAGENAME eq {OUTLOOK_PROCESS}"), "/FO", "CSV", "/NH"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output();
-        out.map(|o| tasklist_has_process(&String::from_utf8_lossy(&o.stdout), OUTLOOK_PROCESS)).unwrap_or(false)
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
+    cfg!(windows) && rusty_core::process::is_running(OUTLOOK_PROCESS)
 }
 
-/// Demande poliment à Outlook de se fermer (sans `/F` : il peut proposer d'enregistrer un
-/// brouillon, rien n'est tué de force).
-pub fn request_outlook_close() -> std::io::Result<()> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::process::Command::new("taskkill").args(["/IM", OUTLOOK_PROCESS]).creation_flags(CREATE_NO_WINDOW).output()?;
+/// Demande poliment à Outlook de se fermer, comme un clic sur la croix de sa fenêtre :
+/// rien n'est tué de force, il peut encore proposer d'enregistrer un brouillon.
+pub fn request_outlook_close() {
+    if cfg!(windows) {
+        let sent = rusty_core::process::request_close(OUTLOOK_PROCESS);
+        log::info!("Fermeture d'Outlook demandée ({sent} fenêtre(s) prévenue(s))");
     }
-    Ok(())
 }
 
 /// Dossier temporaire des copies et nom unique (processus + horloge) : plusieurs
@@ -167,16 +144,6 @@ pub fn prepare(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn tasklist_output_is_parsed() {
-        let running = "\"OUTLOOK.EXE\",\"12345\",\"Console\",\"1\",\"250 000 Ko\"\r\n";
-        assert!(tasklist_has_process(running, OUTLOOK_PROCESS));
-        assert!(tasklist_has_process(&running.to_lowercase(), OUTLOOK_PROCESS));
-        let none = "INFO: Aucune tâche en service ne correspond aux critères spécifiés.\r\n";
-        assert!(!tasklist_has_process(none, OUTLOOK_PROCESS));
-        assert!(!tasklist_has_process("\"NOTOUTLOOK.EXE\",\"1\"", OUTLOOK_PROCESS));
-    }
 
     #[test]
     fn copy_rules() {
