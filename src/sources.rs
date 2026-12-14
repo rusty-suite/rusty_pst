@@ -152,48 +152,37 @@ pub fn scan_dirs(dirs: &[PathBuf]) -> Vec<LocalSource> {
     files
 }
 
-/// Extrait les adresses d'une sortie de `reg query <clé> /s`. Les valeurs sont soit en
-/// texte (`REG_SZ`), soit en binaire UTF-16 (`REG_BINARY`), selon la version d'Office.
-pub fn parse_reg_profiles(output: &str) -> Vec<ProfileAccount> {
+/// Valeur du registre utile à la détection : texte (`REG_SZ`) ou binaire UTF-16
+/// (`REG_BINARY`), selon la version d'Office.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RegValue {
+    Text(String),
+    Binary(Vec<u8>),
+}
+
+/// Extrait les adresses des valeurs lues sous `...\Outlook\Profiles` : chaque élément est
+/// (nom du profil, nom de la valeur, valeur). Fonction pure, la lecture du registre est
+/// faite par `read_profiles`.
+pub fn profile_accounts(values: impl IntoIterator<Item = (String, String, RegValue)>) -> Vec<ProfileAccount> {
     let mut out: Vec<ProfileAccount> = Vec::new();
-    let mut profile = String::new();
-    for line in output.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
+    for (profile, name, value) in values {
+        if !ADDRESS_VALUES.iter().any(|v| v.eq_ignore_ascii_case(&name)) {
             continue;
         }
-        if !line.starts_with(char::is_whitespace) {
-            // Ligne de clé : le nom du profil suit « \Profiles\ ».
-            profile = trimmed
-                .split_once("\\Profiles\\")
-                .map(|(_, rest)| rest.split('\\').next().unwrap_or("").to_string())
-                .unwrap_or_default();
-            continue;
-        }
-        let Some(pos) = trimmed.find("    REG_") else { continue };
-        let name = trimmed[..pos].trim();
-        if !ADDRESS_VALUES.iter().any(|v| v.eq_ignore_ascii_case(name)) {
-            continue;
-        }
-        let rest = trimmed[pos..].trim_start();
-        let (kind, data) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
-        let value = match kind {
-            "REG_SZ" | "REG_EXPAND_SZ" => data.trim().to_string(),
-            "REG_BINARY" => utf16_from_hex(data.trim()),
-            _ => continue,
+        let value = match value {
+            RegValue::Text(t) => t,
+            RegValue::Binary(b) => utf16_from_bytes(&b),
         };
         let value = value.trim_matches('\0').trim().to_string();
         if looks_like_address(&value) && !out.iter().any(|p| p.address.eq_ignore_ascii_case(&value)) {
-            out.push(ProfileAccount { profile: profile.clone(), address: value });
+            out.push(ProfileAccount { profile, address: value });
         }
     }
     out
 }
 
-/// Texte UTF-16 petit-boutiste écrit en hexadécimal (« 7500... »).
-fn utf16_from_hex(hex: &str) -> String {
-    let bytes: Vec<u8> =
-        (0..hex.len() / 2).filter_map(|i| hex.get(i * 2..i * 2 + 2).and_then(|h| u8::from_str_radix(h, 16).ok())).collect();
+/// Texte UTF-16 petit-boutiste stocké en binaire.
+fn utf16_from_bytes(bytes: &[u8]) -> String {
     let units: Vec<u16> = bytes.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).collect();
     String::from_utf16_lossy(&units)
 }
@@ -236,20 +225,45 @@ pub fn detect() -> Detection {
     }
 }
 
-/// Interroge le registre en lecture seule (`reg query`), sans fenêtre de console.
+/// Lit le registre en lecture seule, par l'API native (lancer `reg.exe` faisait réagir
+/// les antivirus). Parcourt récursivement chaque profil de
+/// `HKCU\Software\Microsoft\Office\<version>\Outlook\Profiles`.
 #[cfg(windows)]
 fn read_profiles(version: &str) -> Vec<ProfileAccount> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let key = format!("HKCU\\Software\\Microsoft\\Office\\{version}\\Outlook\\Profiles");
-    std::process::Command::new("reg")
-        .args(["query", &key, "/s"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| parse_reg_profiles(&String::from_utf8_lossy(&o.stdout)))
-        .unwrap_or_default()
+    use winreg::enums::{RegType, HKEY_CURRENT_USER, KEY_READ};
+    use winreg::RegKey;
+
+    /// Profondeur maximale : les comptes sont à deux ou trois niveaux sous le profil ;
+    /// la limite protège d'une arborescence anormale.
+    const MAX_DEPTH: usize = 6;
+
+    fn walk(key: &RegKey, profile: &str, depth: usize, out: &mut Vec<(String, String, RegValue)>) {
+        for (name, raw) in key.enum_values().flatten() {
+            let value = match raw.vtype {
+                RegType::REG_SZ | RegType::REG_EXPAND_SZ => RegValue::Text(utf16_from_bytes(&raw.bytes)),
+                RegType::REG_BINARY => RegValue::Binary(raw.bytes),
+                _ => continue,
+            };
+            out.push((profile.to_string(), name, value));
+        }
+        if depth < MAX_DEPTH {
+            for sub in key.enum_keys().flatten() {
+                if let Ok(child) = key.open_subkey_with_flags(&sub, KEY_READ) {
+                    walk(&child, profile, depth + 1, out);
+                }
+            }
+        }
+    }
+
+    let path = format!("Software\\Microsoft\\Office\\{version}\\Outlook\\Profiles");
+    let Ok(root) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(path, KEY_READ) else { return Vec::new() };
+    let mut values = Vec::new();
+    for profile in root.enum_keys().flatten() {
+        if let Ok(key) = root.open_subkey_with_flags(&profile, KEY_READ) {
+            walk(&key, &profile, 0, &mut values);
+        }
+    }
+    profile_accounts(values)
 }
 
 #[cfg(test)]
@@ -316,13 +330,17 @@ mod tests {
     }
 
     #[test]
-    fn registry_output_is_parsed() {
+    fn registry_values_are_parsed() {
         // « Email » en REG_BINARY : "marie@example.org" en UTF-16 petit-boutiste.
-        let hex: String = "marie@example.org\0".encode_utf16().flat_map(|u| u.to_le_bytes()).map(|b| format!("{b:02X}")).collect();
-        let output = format!(
-            "\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Office\\16.0\\Outlook\\Profiles\\Outlook\\9375CFF0413111d3B88A00104B2A6676\\00000002\r\n    Account Name    REG_SZ    paul@example.net\r\n    Display Name    REG_SZ    Paul\r\n    Email    REG_BINARY    {hex}\r\n\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Office\\16.0\\Outlook\\Profiles\\Outlook\\00000003\r\n    Account Name    REG_SZ    PAUL@example.net\r\n    Identity Eid    REG_BINARY    00112233\r\n"
-        );
-        let accounts = parse_reg_profiles(&output);
+        let bin: Vec<u8> = "marie@example.org\0".encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+        let v = |name: &str, value: RegValue| ("Outlook".to_string(), name.to_string(), value);
+        let accounts = profile_accounts(vec![
+            v("Account Name", RegValue::Text("paul@example.net".into())),
+            v("Display Name", RegValue::Text("Paul".into())),
+            v("Email", RegValue::Binary(bin)),
+            v("Account Name", RegValue::Text("PAUL@example.net\0".into())),
+            v("Identity Eid", RegValue::Binary(vec![0, 0x11, 0x22, 0x33])),
+        ]);
         assert_eq!(
             accounts,
             vec![
@@ -330,7 +348,18 @@ mod tests {
                 ProfileAccount { profile: "Outlook".into(), address: "marie@example.org".into() },
             ]
         );
-        assert!(parse_reg_profiles("").is_empty());
+        assert!(profile_accounts(Vec::new()).is_empty());
+    }
+
+    /// Lecture réelle du registre de ce compte : ne doit jamais échouer, même sans Outlook.
+    #[cfg(windows)]
+    #[test]
+    fn real_registry_read_does_not_fail() {
+        for version in PROFILE_KEYS {
+            for p in read_profiles(version) {
+                assert!(looks_like_address(&p.address));
+            }
+        }
     }
 
     #[test]

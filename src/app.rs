@@ -427,7 +427,7 @@ impl App {
     /// Demande à Outlook de se fermer proprement ; la vérification suivante dira s'il l'a fait.
     pub fn close_outlook(&mut self) {
         std::thread::spawn(|| {
-            let _ = local::access::request_outlook_close();
+            local::access::request_outlook_close();
         });
         self.outlook_running = None;
     }
