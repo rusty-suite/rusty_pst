@@ -8,6 +8,10 @@ et le projet respecte le [Versionnage sémantique](https://semver.org/lang/fr/) 
 
 ## [Non publié]
 
+### Modifié
+- Plus aucun lancement de `tasklist`, `taskkill` ni `reg` (les antivirus y voient un comportement suspect). Outlook en cours d'exécution est détecté et prié de se fermer par l'API de Windows (kit), les profils Outlook sont lus directement dans le registre.
+- Kit Rusty Suite v0.26.0.
+
 ## [0.8.1] - 2026-12-04
 
 ### Modifié
