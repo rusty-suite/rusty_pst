@@ -1,0 +1,688 @@
+format: 1
+name: "Rusty PST"
+description: "Export mailboxes cleanly, every subfolder included"
+style:
+  name: "Rusty Suite"
+  colors:
+    window: "#0b1120"
+    panel: "#111827"
+    raised: "#1a2333"
+    border: "#263042"
+    text: "#f1f5f9"
+    text_muted: "#7f8ba0"
+    primary: "#f97316"
+    on_primary: "#ffffff"
+    accent: "#14b8a6"
+    success: "#22c55e"
+    warning: "#eab308"
+    danger: "#ef4444"
+  radius: 6.0
+  font_size: 14.0
+groups:
+  - name: "Screens"
+    color: "#60a5fa"
+  - name: "Dialogs"
+    color: "#fbbf24"
+pages:
+  - id: "accounts"
+    title: "Accounts"
+    width: 1200.0
+    height: 1160.0
+    notes: "From src/ui/accounts.rs (show): 29 components in code order; panels placed where the code puts them. Sizes are approximate."
+    group: "Screens"
+    elements:
+      - id: "header"
+        kind: "header"
+        x: 0.0
+        y: 0.0
+        w: 1200.0
+        h: 56.0
+        text: "Rusty PST"
+      - id: "menu"
+        kind: "sidebar"
+        x: 0.0
+        y: 56.0
+        w: 220.0
+        h: 1078.0
+        items:
+          - "Accounts"
+          - "Export"
+      - id: "toolbar"
+        kind: "toolbar"
+        x: 220.0
+        y: 56.0
+        w: 980.0
+        h: 44.0
+        text: "Accounts"
+      - id: "status"
+        kind: "status_bar"
+        x: 0.0
+        y: 1134.0
+        w: 1200.0
+        h: 26.0
+        text: "Ready"
+      - id: "intro"
+        kind: "text"
+        x: 244.0
+        y: 112.0
+        w: 932.0
+        h: 17.0
+        text: "Add the mail accounts to back up. Passwords are asked later, only for the mailboxes you choose."
+        variant: "caption"
+      - id: "privacy"
+        kind: "banner"
+        x: 244.0
+        y: 135.0
+        w: 932.0
+        h: 48.0
+        text: "Your passwords are never saved"
+        variant: "info"
+      - id: "card"
+        kind: "card"
+        x: 244.0
+        y: 191.0
+        w: 932.0
+        h: 130.0
+      - id: "scanning_text"
+        kind: "text"
+        x: 260.0
+        y: 207.0
+        w: 900.0
+        h: 17.0
+        text: "Outlook (classic and new), Thunderbird: profiles and data files are read, nothing is changed."
+        variant: "caption"
+      - id: "scan_done"
+        kind: "text"
+        x: 260.0
+        y: 230.0
+        w: 900.0
+        h: 17.0
+        text: "Search finished"
+        variant: "caption"
+      - id: "none"
+        kind: "banner"
+        x: 260.0
+        y: 253.0
+        w: 900.0
+        h: 48.0
+        text: "No mail program found on this computer"
+        variant: "info"
+      - id: "card_2"
+        kind: "card"
+        x: 244.0
+        y: 325.0
+        w: 932.0
+        h: 194.0
+      - id: "no_readable"
+        kind: "text"
+        x: 260.0
+        y: 341.0
+        w: 900.0
+        h: 17.0
+        text: "No address could be read for this program: add the mailbox by hand below."
+        variant: "caption"
+      - id: "already"
+        kind: "text"
+        x: 260.0
+        y: 364.0
+        w: 900.0
+        h: 17.0
+        text: "Already added"
+        variant: "caption"
+      - id: "add"
+        kind: "button"
+        x: 260.0
+        y: 387.0
+        w: 170.0
+        h: 32.0
+        text: "Add as IMAP account"
+        variant: "secondary"
+      - id: "files_text"
+        kind: "text"
+        x: 260.0
+        y: 427.0
+        w: 900.0
+        h: 34.0
+        text: "These files are Outlook's local data. Read them directly with \"Use this file\" in the export steps, or back the mailbox up from the server by adding it as an IMAP account."
+        variant: "caption"
+      - id: "pst_help"
+        kind: "text"
+        x: 260.0
+        y: 467.0
+        w: 900.0
+        h: 34.0
+        text: "A PST is a local archive that the server may not have: read it with Rusty PST (export, step Mailboxes) or copy the file as it is to keep it."
+        variant: "caption"
+      - id: "card_3"
+        kind: "card"
+        x: 244.0
+        y: 523.0
+        w: 932.0
+        h: 134.0
+      - id: "intro_2"
+        kind: "text"
+        x: 260.0
+        y: 539.0
+        w: 900.0
+        h: 20.0
+        text: "No sign-in needed: Rusty PST reads an Outlook data file. Two ways:"
+        variant: "body"
+      - id: "open_export"
+        kind: "button"
+        x: 260.0
+        y: 565.0
+        w: 268.0
+        h: 32.0
+        text: "Open the Outlook.com export page"
+        variant: "secondary"
+      - id: "open_pst"
+        kind: "button"
+        x: 536.0
+        y: 565.0
+        w: 238.0
+        h: 32.0
+        text: "Open the downloaded PST file"
+        variant: "primary"
+      - id: "way2_text"
+        kind: "text"
+        x: 260.0
+        y: 605.0
+        w: 900.0
+        h: 34.0
+        text: "Add the account in classic Outlook, let it synchronise with \"Keep all e-mails\", then use its OST file (detected above, or in the Export step)."
+        variant: "caption"
+      - id: "card_4"
+        kind: "card"
+        x: 244.0
+        y: 661.0
+        w: 932.0
+        h: 170.0
+      - id: "intro_3"
+        kind: "text"
+        x: 260.0
+        y: 677.0
+        w: 900.0
+        h: 40.0
+        text: "New Outlook, Outlook.com, Microsoft 365: sign in with Microsoft, no IMAP and no password in Rusty PST. Read-only access to your e-mails."
+        variant: "body"
+      - id: "setup_title"
+        kind: "banner"
+        x: 260.0
+        y: 723.0
+        w: 900.0
+        h: 48.0
+        text: "One-time setup: an application ID"
+        variant: "info"
+      - id: "instructions"
+        kind: "button"
+        x: 260.0
+        y: 779.0
+        w: 118.0
+        h: 32.0
+        text: "Instructions"
+        variant: "link"
+      - id: "card_5"
+        kind: "card"
+        x: 244.0
+        y: 835.0
+        w: 932.0
+        h: 68.0
+      - id: "remove"
+        kind: "icon_button"
+        x: 260.0
+        y: 851.0
+        w: 32.0
+        h: 32.0
+        action: "Remove this account"
+      - id: "card_6"
+        kind: "card"
+        x: 244.0
+        y: 907.0
+        w: 932.0
+        h: 199.0
+      - id: "provider"
+        kind: "toggle"
+        x: 260.0
+        y: 923.0
+        w: 900.0
+        h: 28.0
+        text: "Provider"
+      - id: "select"
+        kind: "select"
+        x: 260.0
+        y: 957.0
+        w: 240.0
+        h: 32.0
+        items:
+          - "…"
+      - id: "protocol"
+        kind: "toggle"
+        x: 260.0
+        y: 997.0
+        w: 900.0
+        h: 28.0
+        text: "Protocol"
+      - id: "select_2"
+        kind: "select"
+        x: 260.0
+        y: 1031.0
+        w: 240.0
+        h: 32.0
+        items:
+          - "…"
+      - id: "tls_only"
+        kind: "text"
+        x: 260.0
+        y: 1071.0
+        w: 900.0
+        h: 17.0
+        text: "Encrypted connection (TLS, usually port 993) only: the password never travels in clear text."
+        variant: "caption"
+  - id: "export"
+    title: "Export"
+    width: 1200.0
+    height: 1384.0
+    notes: "From src/ui/export_page.rs (show): 46 components in code order; panels placed where the code puts them. Sizes are approximate."
+    group: "Screens"
+    elements:
+      - id: "header"
+        kind: "header"
+        x: 0.0
+        y: 0.0
+        w: 1200.0
+        h: 56.0
+        text: "Rusty PST"
+      - id: "menu"
+        kind: "sidebar"
+        x: 0.0
+        y: 56.0
+        w: 220.0
+        h: 1302.0
+        items:
+          - "Accounts"
+          - "Export"
+        value: 1.0
+      - id: "toolbar"
+        kind: "toolbar"
+        x: 220.0
+        y: 56.0
+        w: 980.0
+        h: 44.0
+        text: "Export"
+      - id: "status"
+        kind: "status_bar"
+        x: 0.0
+        y: 1358.0
+        w: 1200.0
+        h: 26.0
+        text: "Ready"
+      - id: "intro"
+        kind: "text"
+        x: 244.0
+        y: 112.0
+        w: 932.0
+        h: 17.0
+        text: "Follow the steps to back up your mailboxes: choose the mailboxes and folders, the format and where to write the backup."
+        variant: "caption"
+      - id: "card"
+        kind: "card"
+        x: 244.0
+        y: 135.0
+        w: 932.0
+        h: 60.0
+      - id: "card_2"
+        kind: "card"
+        x: 244.0
+        y: 167.0
+        w: 932.0
+        h: 90.0
+      - id: "progress"
+        kind: "progress"
+        x: 260.0
+        y: 183.0
+        w: 360.0
+        h: 12.0
+        value: 0.4
+      - id: "cancel"
+        kind: "button"
+        x: 260.0
+        y: 205.0
+        w: 96.0
+        h: 32.0
+        text: "Cancel"
+        variant: "destructive"
+      - id: "card_3"
+        kind: "card"
+        x: 244.0
+        y: 261.0
+        w: 932.0
+        h: 180.0
+      - id: "no_accounts"
+        kind: "banner"
+        x: 260.0
+        y: 277.0
+        w: 900.0
+        h: 48.0
+        text: "No mailbox to back up yet"
+        variant: "info"
+      - id: "go_accounts"
+        kind: "button"
+        x: 260.0
+        y: 333.0
+        w: 133.0
+        h: 32.0
+        text: "Go to Accounts"
+        variant: "primary"
+      - id: "prepare_title"
+        kind: "banner"
+        x: 260.0
+        y: 373.0
+        w: 900.0
+        h: 48.0
+        text: "Let Outlook finish synchronizing"
+        variant: "info"
+      - id: "card_4"
+        kind: "card"
+        x: 244.0
+        y: 445.0
+        w: 932.0
+        h: 244.0
+      - id: "prepare_note"
+        kind: "text"
+        x: 260.0
+        y: 461.0
+        w: 900.0
+        h: 34.0
+        text: "Rusty PST reads your mail from the server, so the backup is complete even without this step. It mainly keeps the local copy of Outlook complete too."
+        variant: "caption"
+      - id: "done_button"
+        kind: "button"
+        x: 260.0
+        y: 501.0
+        w: 96.0
+        h: 32.0
+        text: "Done"
+        variant: "primary"
+      - id: "skip"
+        kind: "button"
+        x: 364.0
+        y: 501.0
+        w: 133.0
+        h: 32.0
+        text: "Skip this step"
+        variant: "quiet"
+      - id: "mailboxes_intro"
+        kind: "text"
+        x: 260.0
+        y: 541.0
+        w: 900.0
+        h: 34.0
+        text: "Tick the mailboxes to back up. The password is only asked for the ticked ones, is never saved, and is erased from memory as soon as the export starts."
+        variant: "caption"
+      - id: "missing"
+        kind: "banner"
+        x: 260.0
+        y: 581.0
+        w: 900.0
+        h: 48.0
+        text: "{count} address(es) found in Outlook are not added yet"
+        variant: "warning"
+      - id: "go_accounts_2"
+        kind: "button"
+        x: 260.0
+        y: 637.0
+        w: 133.0
+        h: 32.0
+        text: "Go to Accounts"
+        variant: "secondary"
+      - id: "card_5"
+        kind: "card"
+        x: 244.0
+        y: 693.0
+        w: 932.0
+        h: 286.0
+      - id: "outlook_open"
+        kind: "banner"
+        x: 260.0
+        y: 709.0
+        w: 900.0
+        h: 48.0
+        text: "Outlook is running"
+        variant: "warning"
+      - id: "close_outlook"
+        kind: "button"
+        x: 260.0
+        y: 765.0
+        w: 178.0
+        h: 32.0
+        text: "Ask Outlook to close"
+        variant: "secondary"
+      - id: "recheck"
+        kind: "button"
+        x: 446.0
+        y: 765.0
+        w: 110.0
+        h: 32.0
+        text: "Check again"
+        variant: "quiet"
+      - id: "use_copy"
+        kind: "checkbox"
+        x: 260.0
+        y: 805.0
+        w: 900.0
+        h: 24.0
+        text: "Read a temporary copy (recommended)"
+      - id: "use_copy_help"
+        kind: "text"
+        x: 260.0
+        y: 835.0
+        w: 900.0
+        h: 17.0
+        text: "The original is never touched. The copy needs as much free disk space as the file and is deleted afterwards."
+        variant: "caption"
+      - id: "ost_note"
+        kind: "text"
+        x: 260.0
+        y: 858.0
+        w: 900.0
+        h: 17.0
+        text: "An OST is only a cache: it holds what Outlook has downloaded so far. If it cannot be read, add the account through IMAP instead."
+        variant: "caption"
+      - id: "reading"
+        kind: "text"
+        x: 260.0
+        y: 881.0
+        w: 900.0
+        h: 17.0
+        text: "Reading..."
+        variant: "caption"
+      - id: "cancel_2"
+        kind: "button"
+        x: 260.0
+        y: 904.0
+        w: 96.0
+        h: 32.0
+        text: "Cancel"
+        variant: "destructive"
+      - id: "read"
+        kind: "button"
+        x: 364.0
+        y: 904.0
+        w: 126.0
+        h: 32.0
+        text: "Read the file"
+        variant: "secondary"
+      - id: "folders_found"
+        kind: "text"
+        x: 260.0
+        y: 944.0
+        w: 900.0
+        h: 17.0
+        text: "{count} folder(s) found"
+        variant: "caption"
+      - id: "card_6"
+        kind: "card"
+        x: 244.0
+        y: 983.0
+        w: 932.0
+        h: 114.0
+      - id: "reconnect_text"
+        kind: "text"
+        x: 260.0
+        y: 999.0
+        w: 900.0
+        h: 17.0
+        text: "Sign in again with Microsoft to read this mailbox (the sign-in is not kept between sessions)."
+        variant: "caption"
+      - id: "connect"
+        kind: "button"
+        x: 260.0
+        y: 1022.0
+        w: 193.0
+        h: 32.0
+        text: "Sign in with Microsoft"
+        variant: "secondary"
+      - id: "folders_found_2"
+        kind: "text"
+        x: 260.0
+        y: 1062.0
+        w: 900.0
+        h: 17.0
+        text: "{count} folder(s) found"
+        variant: "caption"
+      - id: "card_7"
+        kind: "card"
+        x: 244.0
+        y: 1101.0
+        w: 932.0
+        h: 91.0
+      - id: "intro_2"
+        kind: "text"
+        x: 260.0
+        y: 1117.0
+        w: 900.0
+        h: 17.0
+        text: "Read a PST or OST file directly, without IMAP: useful when the server refuses password sign-in. The file is only read, never modified."
+        variant: "caption"
+      - id: "add"
+        kind: "button"
+        x: 260.0
+        y: 1140.0
+        w: 126.0
+        h: 32.0
+        text: "Use this file"
+        variant: "secondary"
+      - id: "browse"
+        kind: "button"
+        x: 394.0
+        y: 1140.0
+        w: 208.0
+        h: 32.0
+        text: "Choose a PST/OST file..."
+        variant: "quiet"
+      - id: "card_8"
+        kind: "card"
+        x: 244.0
+        y: 1196.0
+        w: 932.0
+        h: 68.0
+      - id: "all"
+        kind: "button"
+        x: 260.0
+        y: 1212.0
+        w: 103.0
+        h: 32.0
+        text: "Select all"
+        variant: "quiet"
+      - id: "none"
+        kind: "button"
+        x: 371.0
+        y: 1212.0
+        w: 110.0
+        h: 32.0
+        text: "Select none"
+        variant: "quiet"
+      - id: "card_9"
+        kind: "card"
+        x: 244.0
+        y: 1268.0
+        w: 932.0
+        h: 62.0
+      - id: "format"
+        kind: "toggle"
+        x: 260.0
+        y: 1284.0
+        w: 900.0
+        h: 28.0
+        text: "Format"
+  - id: "dialog_ms_login"
+    title: "Dialog: Sign in with Microsoft"
+    width: 520.0
+    height: 383.0
+    notes: "Dialog window (rusty_ui::dialog)."
+    group: "Dialogs"
+    elements:
+      - id: "dialog"
+        kind: "dialog"
+        x: 0.0
+        y: 0.0
+        w: 520.0
+        h: 383.0
+        text: "Sign in with Microsoft"
+        items:
+          - "OK"
+      - id: "preparing"
+        kind: "text"
+        x: 24.0
+        y: 64.0
+        w: 472.0
+        h: 20.0
+        text: "Preparing the sign-in..."
+        variant: "body"
+      - id: "login_text"
+        kind: "text"
+        x: 24.0
+        y: 90.0
+        w: 472.0
+        h: 40.0
+        text: "Open the Microsoft page, enter this code, then sign in and accept read access to your e-mails."
+        variant: "body"
+      - id: "copy"
+        kind: "icon_button"
+        x: 24.0
+        y: 136.0
+        w: 32.0
+        h: 32.0
+        action: "Copy the code"
+      - id: "open_page"
+        kind: "button"
+        x: 24.0
+        y: 176.0
+        w: 200.0
+        h: 32.0
+        text: "Open the Microsoft page"
+        variant: "primary"
+      - id: "waiting"
+        kind: "text"
+        x: 24.0
+        y: 216.0
+        w: 472.0
+        h: 17.0
+        text: "Waiting for your approval..."
+        variant: "caption"
+      - id: "read_only"
+        kind: "text"
+        x: 24.0
+        y: 239.0
+        w: 472.0
+        h: 34.0
+        text: "Rusty PST only reads: nothing is changed, moved or marked as read in your mailbox."
+        variant: "caption"
+      - id: "cancel"
+        kind: "button"
+        x: 24.0
+        y: 279.0
+        w: 96.0
+        h: 32.0
+        text: "Cancel"
+        variant: "secondary"
